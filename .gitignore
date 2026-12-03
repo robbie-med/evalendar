@@ -1,0 +1,10 @@
+__pycache__/
+dist/
+node_modules/
+.wrangler/
+.env*
+.dev.vars*
+.secrets*.json
+*.har
+*.pem
+*.key

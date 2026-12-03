@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#113f39" />
+    <title>Evalendar · Procedure log</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <span class="mark" aria-hidden="true">▦</span> Evalendar
+      </div>
+      <span class="brand-sub">Residency procedure log</span
+      ><button id="account" class="account">Connect accounts</button>
+    </header>
+    <main>
+      <div class="titlebar">
+        <div><h1>Procedure log</h1></div>
+        <div class="tabs">
+          <button id="showCal" aria-pressed="true">Calendar</button
+          ><button id="showLogs" aria-pressed="false">
+            My entries <b id="entryCount">0</b>
+          </button>
+        </div>
+      </div>
+      <div id="workspace">
+        <section class="panel month">
+          <div class="monthhead">
+            <div><h2 id="monthTitle"></h2></div>
+            <div class="controls">
+              <button id="prev" aria-label="Previous month">‹</button
+              ><button id="today">Today</button
+              ><button id="next" aria-label="Next month">›</button>
+            </div>
+          </div>
+          <div class="weekdays" aria-hidden="true">
+            <span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span
+            ><span>Thu</span><span>Fri</span><span>Sat</span>
+          </div>
+          <div id="days" aria-label="Choose encounter date"></div>
+          <footer>
+            <span id="source">Reading coverage…</span
+            ><button id="refresh">Refresh Amion</button>
+          </footer>
+          <div class="dayhead">
+            <h3 id="dayHeading">Day’s entries</h3>
+            <span id="dayCount"></span>
+          </div>
+          <div id="dayEntries"></div>
+        </section>
+        <section class="panel editor" id="editor">
+          <p class="eyebrow" id="editorMode">NEW ENCOUNTER</p>
+          <h2 id="selectedTitle"></h2>
+          <div class="field">
+            <label for="time">Procedure time <small>Central</small></label
+            ><input id="time" type="time" required />
+          </div>
+          <div class="field">
+            <label for="procSearch">Procedures</label>
+            <div id="quick" class="chips"></div>
+            <input
+              type="search"
+              id="procSearch"
+              placeholder="Search procedure catalog"
+              autocomplete="off"
+            />
+            <div id="procResults" class="results"></div>
+            <div id="chosen"></div>
+          </div>
+          <div class="field">
+            <label for="activity">Rotation / activity</label
+            ><select id="activity"></select>
+          </div>
+          <div class="faculty">
+            <label for="faculty">Supervising physician</label
+            ><input
+              id="faculty"
+              type="search"
+              autocomplete="off"
+              placeholder="Choose or enter faculty"
+            />
+            <div id="supResults" class="results"></div>
+            <small id="evidence"></small
+            ><button id="rememberNight" hidden>
+              Use this physician for this night of deliveries
+            </button>
+          </div>
+          <details id="context">
+            <summary>Encounter details</summary>
+            <div id="fields"></div>
+            <p class="empty">
+              Drafts and entry history are saved in this browser, including any
+              optional tag or notes.
+            </p>
+            <label
+              >Encounter tag / FIN <small>Optional</small
+              ><input id="fin" autocomplete="off" /></label
+            ><label
+              >Notes <small>Optional</small
+              ><textarea id="notes" rows="2"></textarea>
+            </label>
+          </details>
+          <div class="actions">
+            <button id="draft">Save draft</button
+            ><button id="review" class="primary">Review for E*Value</button>
+          </div>
+          <p class="msg" role="status" id="notice"></p>
+        </section>
+      </div>
+      <section id="entries" class="panel" hidden>
+        <p class="eyebrow">ON THIS DEVICE</p>
+        <h2>My entries</h2>
+        <div id="allEntries"></div>
+      </section>
+    </main>
+    <dialog id="setup">
+      <div class="dialogHead">
+        <h2>Connections</h2>
+        <button class="close" aria-label="Close connections">×</button>
+      </div>
+      <form id="scheduleForm">
+        <h3>Amion schedule</h3>
+        <label
+          >Your Amion name<input
+            id="resident"
+            placeholder="As shown on the roster" /></label
+        ><label
+          >Amion program code <small>For faculty block coverage</small
+          ><input id="amionCode" type="password" autocomplete="off" /></label
+        ><label
+          >OB night faculty assignment <small>Optional Amion label</small
+          ><input id="nightLabel" placeholder="OB Night Cover" /></label
+        ><button>Use my schedule</button>
+      </form>
+      <form id="loginForm">
+        <h3>E*Value account</h3>
+        <label
+          >Username<input
+            id="username"
+            autocomplete="username"
+            required /></label
+        ><label
+          >Password<input
+            id="password"
+            type="password"
+            autocomplete="current-password"
+            required /></label
+        ><button class="primary" id="login">Sign in</button>
+      </form>
+      <button id="signout" hidden>Sign out</button>
+      <p id="accountMsg" role="status"></p>
+    </dialog>
+    <dialog id="confirm">
+      <div class="dialogHead">
+        <h2>Review encounter</h2>
+        <button class="close" aria-label="Close review">×</button>
+      </div>
+      <div id="reviewBody"></div>
+      <div class="actions">
+        <button id="back">Back to edit</button
+        ><button class="primary" id="send">Submit to E*Value</button>
+      </div>
+      <p id="sendMsg" role="status"></p>
+    </dialog>
+    <script type="module" src="app.js"></script>
+  </body>
+</html>

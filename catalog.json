@@ -1,0 +1,846 @@
+{
+  "procedureRoles": [
+    {
+      "id": "4",
+      "name": "First Assistant"
+    },
+    {
+      "id": "0",
+      "name": "Not Applicable"
+    },
+    {
+      "id": "1",
+      "name": "Primary Physician"
+    },
+    {
+      "id": "3",
+      "name": "Primary Physician w/o supervision"
+    },
+    {
+      "id": "2",
+      "name": "Primary Physician w/supervision"
+    },
+    {
+      "id": "5",
+      "name": "Second Assistant"
+    },
+    {
+      "id": "9",
+      "name": "Supervisor"
+    }
+  ],
+  "procedures": [
+    {
+      "id": "133",
+      "name": "Abscess I & D"
+    },
+    {
+      "id": "141",
+      "name": "Arterial Line"
+    },
+    {
+      "id": "142",
+      "name": "Arterial Puncture (ABG)"
+    },
+    {
+      "id": "235882",
+      "name": "Attended PCF staff meeting"
+    },
+    {
+      "id": "77822",
+      "name": "Augmentation/Induction"
+    },
+    {
+      "id": "21565135",
+      "name": "Basic X-Ray Interpretation"
+    },
+    {
+      "id": "236613",
+      "name": "Behavioral Precepted Encounter"
+    },
+    {
+      "id": "77804",
+      "name": "Caesarean Section ***"
+    },
+    {
+      "id": "77805",
+      "name": "Central Line"
+    },
+    {
+      "id": "155",
+      "name": "Cervical Cryotherapy"
+    },
+    {
+      "id": "77806",
+      "name": "Chest Tube"
+    },
+    {
+      "id": "77807",
+      "name": "Circumcision"
+    },
+    {
+      "id": "77825",
+      "name": "Code Blue run ACLS"
+    },
+    {
+      "id": "22687",
+      "name": "Colonoscopy"
+    },
+    {
+      "id": "77808",
+      "name": "Colposcopy"
+    },
+    {
+      "id": "77809",
+      "name": "Conscious Sedation-Adult"
+    },
+    {
+      "id": "77810",
+      "name": "Conscious Sedation-Pediatric"
+    },
+    {
+      "id": "77811",
+      "name": "Continuity Pregnancy Mgmt Delivery&Postpartum (PGY2 exception: GAP in June) ***"
+    },
+    {
+      "id": "171",
+      "name": "Cryotherapy - Skin"
+    },
+    {
+      "id": "609553",
+      "name": "Dilation & Currettage"
+    },
+    {
+      "id": "77812",
+      "name": "EGD"
+    },
+    {
+      "id": "21565134",
+      "name": "EKG Intrepretation"
+    },
+    {
+      "id": "176",
+      "name": "Endometrial Biopsy"
+    },
+    {
+      "id": "17382193",
+      "name": "ER Encounter- adult ***"
+    },
+    {
+      "id": "17382194",
+      "name": "ER Encounter-Pediatric"
+    },
+    {
+      "id": "77813",
+      "name": "Flexible Nasopharyngoscopy"
+    },
+    {
+      "id": "77820",
+      "name": "Forceps rigid used"
+    },
+    {
+      "id": "77816",
+      "name": "Home Visit Daytime to Continuity Patient ***"
+    },
+    {
+      "id": "402",
+      "name": "Hospital Management, Continuity Patient"
+    },
+    {
+      "id": "77818",
+      "name": "ICU Care ***"
+    },
+    {
+      "id": "77819",
+      "name": "Intubation - Adult"
+    },
+    {
+      "id": "206",
+      "name": "Intubation-Infant/Child"
+    },
+    {
+      "id": "77803",
+      "name": "Joint Injection/Arthrocentesis"
+    },
+    {
+      "id": "113753",
+      "name": "Laceration repair, non-OB"
+    },
+    {
+      "id": "424320",
+      "name": "Larengeal Mask Airway"
+    },
+    {
+      "id": "236",
+      "name": "Lumbar Puncture - Pediatric"
+    },
+    {
+      "id": "237",
+      "name": "Lumbar Puncture-Adult"
+    },
+    {
+      "id": "424329",
+      "name": "Mask-Bag Ventilation"
+    },
+    {
+      "id": "77817",
+      "name": "Nursing Home Continuity Visits"
+    },
+    {
+      "id": "609552",
+      "name": "OB Amnioinfusion"
+    },
+    {
+      "id": "609547",
+      "name": "OB Amniotomy"
+    },
+    {
+      "id": "609550",
+      "name": "OB Fetal Scalp Electrode"
+    },
+    {
+      "id": "609551",
+      "name": "OB Intrauterine Catheter Placement"
+    },
+    {
+      "id": "77821",
+      "name": "OB Ultrasound"
+    },
+    {
+      "id": "77824",
+      "name": "Obstetric Vacuum used"
+    },
+    {
+      "id": "326420",
+      "name": "Other; only used by resident, not by IHI"
+    },
+    {
+      "id": "16636069",
+      "name": "Pap Smear"
+    },
+    {
+      "id": "251",
+      "name": "Paracentesis"
+    },
+    {
+      "id": "77815",
+      "name": "Perineal 4th degree laceration"
+    },
+    {
+      "id": "184",
+      "name": "Perineal 4th laceration repair"
+    },
+    {
+      "id": "77814",
+      "name": "Perineal Laceration Episi. Repair 1st,2nd,3rd degree"
+    },
+    {
+      "id": "182",
+      "name": "Perineal Laceration Repair 1st/ 2nd degree"
+    },
+    {
+      "id": "424327",
+      "name": "Peripheric Intravenous Catheter Placement (IV)"
+    },
+    {
+      "id": "614695",
+      "name": "Placement of cervical ripening balloon"
+    },
+    {
+      "id": "11875130",
+      "name": "POCUS - Aorta"
+    },
+    {
+      "id": "11875131",
+      "name": "POCUS - Appendix/Bowel/Pyloric Stenosis"
+    },
+    {
+      "id": "11875132",
+      "name": "POCUS - Biliary"
+    },
+    {
+      "id": "11875133",
+      "name": "POCUS - Cardiac/IVC"
+    },
+    {
+      "id": "11875142",
+      "name": "POCUS - Clinical Protocols (FAST, RUSH, BLUE, CLUE, FEEDS)"
+    },
+    {
+      "id": "11875134",
+      "name": "POCUS - DVT"
+    },
+    {
+      "id": "11875141",
+      "name": "POCUS - Ocular"
+    },
+    {
+      "id": "11875140",
+      "name": "POCUS - Other"
+    },
+    {
+      "id": "11875136",
+      "name": "POCUS - Procedural (other)"
+    },
+    {
+      "id": "11875137",
+      "name": "POCUS - Pulmonary"
+    },
+    {
+      "id": "11875138",
+      "name": "POCUS - Renal/Bladder"
+    },
+    {
+      "id": "11875139",
+      "name": "POCUS -Musculoskeletal"
+    },
+    {
+      "id": "21469131",
+      "name": "POCUS- Educational Hours"
+    },
+    {
+      "id": "21469051",
+      "name": "POCUS- SKIN"
+    },
+    {
+      "id": "19497534",
+      "name": "POCUS--Paracentesis"
+    },
+    {
+      "id": "19497537",
+      "name": "POCUS-Central Line"
+    },
+    {
+      "id": "21469050",
+      "name": "POCUS-OB/GYN"
+    },
+    {
+      "id": "19497538",
+      "name": "POCUS-Peripheral IV"
+    },
+    {
+      "id": "19497536",
+      "name": "POCUS-Thoracentesis"
+    },
+    {
+      "id": "21469052",
+      "name": "POCUS-THYROID"
+    },
+    {
+      "id": "77700",
+      "name": "Skin Biopsy"
+    },
+    {
+      "id": "9909376",
+      "name": "Spiritual Hx. +/- Intervention c Attending at SJMC  ***"
+    },
+    {
+      "id": "77826",
+      "name": "Splinting/Casting"
+    },
+    {
+      "id": "609546",
+      "name": "Surgical assist"
+    },
+    {
+      "id": "273",
+      "name": "Thoracentesis"
+    },
+    {
+      "id": "77827",
+      "name": "Toenail excision"
+    },
+    {
+      "id": "21565133",
+      "name": "Trigger Point Injections"
+    },
+    {
+      "id": "77823",
+      "name": "Vaginal Delivery ***"
+    }
+  ],
+  "activities": [
+    {
+      "id": "0",
+      "name": "None (No Evals Generated)"
+    },
+    {
+      "id": "895",
+      "name": "ACT COURSE"
+    },
+    {
+      "id": "2162",
+      "name": "Advancement of PGY3 (Graduation)"
+    },
+    {
+      "id": "896",
+      "name": "ALRGY"
+    },
+    {
+      "id": "369934",
+      "name": "Amb Block"
+    },
+    {
+      "id": "898",
+      "name": "ANESTH"
+    },
+    {
+      "id": "902",
+      "name": "BEH MED"
+    },
+    {
+      "id": "983",
+      "name": "Behavioral Medicine Co-Counseling"
+    },
+    {
+      "id": "903",
+      "name": "Behavioral Medicine Longitudinal"
+    },
+    {
+      "id": "984",
+      "name": "Behavioral Medicine Video Review"
+    },
+    {
+      "id": "904",
+      "name": "Call-FMIS"
+    },
+    {
+      "id": "905",
+      "name": "CARDI"
+    },
+    {
+      "id": "246837",
+      "name": "Cardi-SJMC"
+    },
+    {
+      "id": "906",
+      "name": "CC-HMC"
+    },
+    {
+      "id": "9787",
+      "name": "CC-SFH"
+    },
+    {
+      "id": "238998",
+      "name": "CC-SJMC"
+    },
+    {
+      "id": "907",
+      "name": "CC-TRMC"
+    },
+    {
+      "id": "2236",
+      "name": "CVICU"
+    },
+    {
+      "id": "908",
+      "name": "DERM"
+    },
+    {
+      "id": "1194",
+      "name": "DOM/COM"
+    },
+    {
+      "id": "1456",
+      "name": "Endoscopy Clinic"
+    },
+    {
+      "id": "912",
+      "name": "ENT"
+    },
+    {
+      "id": "916",
+      "name": "ER"
+    },
+    {
+      "id": "238152",
+      "name": "ER SJMC"
+    },
+    {
+      "id": "917",
+      "name": "ER-SFH"
+    },
+    {
+      "id": "918",
+      "name": "Family Practice Longitudinal"
+    },
+    {
+      "id": "919",
+      "name": "FM/CM"
+    },
+    {
+      "id": "920",
+      "name": "FMIS I"
+    },
+    {
+      "id": "921",
+      "name": "FMIS II"
+    },
+    {
+      "id": "922",
+      "name": "FMIS III"
+    },
+    {
+      "id": "222378",
+      "name": "GAP"
+    },
+    {
+      "id": "923",
+      "name": "Geriatric Medicine Longitudinal"
+    },
+    {
+      "id": "924",
+      "name": "GERIATRICS"
+    },
+    {
+      "id": "928",
+      "name": "GI"
+    },
+    {
+      "id": "4181",
+      "name": "GYN"
+    },
+    {
+      "id": "929",
+      "name": "GYN-Calvert"
+    },
+    {
+      "id": "985",
+      "name": "HEME"
+    },
+    {
+      "id": "935",
+      "name": "IM"
+    },
+    {
+      "id": "936",
+      "name": "INF DIS"
+    },
+    {
+      "id": "45132",
+      "name": "Internal Medicine"
+    },
+    {
+      "id": "2285",
+      "name": "Knowledge and Experience Self Assessment"
+    },
+    {
+      "id": "1457",
+      "name": "MHP Clinic"
+    },
+    {
+      "id": "937",
+      "name": "MSSNS"
+    },
+    {
+      "id": "938",
+      "name": "NC"
+    },
+    {
+      "id": "939",
+      "name": "NEPHR"
+    },
+    {
+      "id": "940",
+      "name": "NEURO"
+    },
+    {
+      "id": "958",
+      "name": "NICU"
+    },
+    {
+      "id": "992",
+      "name": "OB OOT"
+    },
+    {
+      "id": "941",
+      "name": "OB PGY1"
+    },
+    {
+      "id": "4316",
+      "name": "OB PGY2/3"
+    },
+    {
+      "id": "1455",
+      "name": "OB Ultrasound Clinic"
+    },
+    {
+      "id": "3592",
+      "name": "OPHTH"
+    },
+    {
+      "id": "953",
+      "name": "ORTHO"
+    },
+    {
+      "id": "954",
+      "name": "ORTHO-Holt"
+    },
+    {
+      "id": "955",
+      "name": "ORTHO-Peterson"
+    },
+    {
+      "id": "10369",
+      "name": "ORTHO-TRMC"
+    },
+    {
+      "id": "987",
+      "name": "Overall PGY1 Year"
+    },
+    {
+      "id": "988",
+      "name": "Overall PGY2 Year"
+    },
+    {
+      "id": "989",
+      "name": "Overall PGY3 Year"
+    },
+    {
+      "id": "990",
+      "name": "Overall Residency Program"
+    },
+    {
+      "id": "957",
+      "name": "PEDS"
+    },
+    {
+      "id": "3589",
+      "name": "PEDS- Adelson"
+    },
+    {
+      "id": "4182",
+      "name": "PEDS- Opth- Groves"
+    },
+    {
+      "id": "10958",
+      "name": "PEDS-Carey"
+    },
+    {
+      "id": "959",
+      "name": "PEDS-CL"
+    },
+    {
+      "id": "9303",
+      "name": "PEDS-Cyrus"
+    },
+    {
+      "id": "960",
+      "name": "PEDS-DEV"
+    },
+    {
+      "id": "961",
+      "name": "PEDS-DEV-Taylor"
+    },
+    {
+      "id": "11493",
+      "name": "PEDS-Outpatient"
+    },
+    {
+      "id": "5413",
+      "name": "PEDS-Pfanstiel"
+    },
+    {
+      "id": "9788",
+      "name": "PEDS-Raley"
+    },
+    {
+      "id": "10374",
+      "name": "PEDS-WADE"
+    },
+    {
+      "id": "406854",
+      "name": "POCUS"
+    },
+    {
+      "id": "986",
+      "name": "PODIATRY"
+    },
+    {
+      "id": "963",
+      "name": "PRAC MGMT"
+    },
+    {
+      "id": "964",
+      "name": "Practice Management Longitudinal"
+    },
+    {
+      "id": "2159",
+      "name": "Procedures Self-Assessments"
+    },
+    {
+      "id": "1588",
+      "name": "PROF/PERSONAL GROWTH"
+    },
+    {
+      "id": "966",
+      "name": "PULM"
+    },
+    {
+      "id": "2160",
+      "name": "Recommendation of Advancement of PGY1 to PGY2"
+    },
+    {
+      "id": "2161",
+      "name": "Recommendation of Advancement of PGY2 to PGY3"
+    },
+    {
+      "id": "969",
+      "name": "RHEU-Calvin"
+    },
+    {
+      "id": "970",
+      "name": "RHEU-Jacobs/Huettner"
+    },
+    {
+      "id": "971",
+      "name": "RHEU-Martin/Surbeck"
+    },
+    {
+      "id": "972",
+      "name": "RHEU-McKay"
+    },
+    {
+      "id": "973",
+      "name": "RHEU-Zanetakis"
+    },
+    {
+      "id": "74759",
+      "name": "SP MED"
+    },
+    {
+      "id": "2731",
+      "name": "SP MED - Reddy"
+    },
+    {
+      "id": "976",
+      "name": "SURG"
+    },
+    {
+      "id": "5412",
+      "name": "SURG-McGee"
+    },
+    {
+      "id": "270683",
+      "name": "SURG-OU"
+    },
+    {
+      "id": "991",
+      "name": "TRAUMA"
+    },
+    {
+      "id": "978",
+      "name": "UNIQUE ELECTIVE"
+    },
+    {
+      "id": "980",
+      "name": "UROL"
+    },
+    {
+      "id": "3590",
+      "name": "UROL- Cook"
+    }
+  ],
+  "sites": [
+    {
+      "id": "137",
+      "name": "St. Francis Hospital"
+    },
+    {
+      "id": "133",
+      "name": "Claremore Indian Health Center"
+    },
+    {
+      "id": "134",
+      "name": "Family Medical Care of Tulsa"
+    },
+    {
+      "id": "135",
+      "name": "Hillcrest Medical Center"
+    },
+    {
+      "id": "394",
+      "name": "Muskogee Regional Medical Center"
+    },
+    {
+      "id": "136",
+      "name": "Private Office"
+    },
+    {
+      "id": "208",
+      "name": "Southcrest Medical Center"
+    },
+    {
+      "id": "138",
+      "name": "St. John Medical Center"
+    },
+    {
+      "id": "171",
+      "name": "Tulsa County Health Department"
+    },
+    {
+      "id": "139",
+      "name": "Tulsa Regional Medical Center"
+    },
+    {
+      "id": "140",
+      "name": "Various Locations"
+    }
+  ],
+  "settings": [
+    {
+      "id": "1",
+      "name": "In-Patient"
+    },
+    {
+      "id": "2",
+      "name": "Out-Patient"
+    }
+  ],
+  "ages": [
+    {
+      "id": "0",
+      "name": "Not Applicable"
+    },
+    {
+      "id": "1",
+      "name": "Adult"
+    },
+    {
+      "id": "2",
+      "name": "Pediatric"
+    }
+  ],
+  "genders": [
+    {
+      "id": "1",
+      "name": "Female"
+    },
+    {
+      "id": "2",
+      "name": "Male"
+    },
+    {
+      "id": "0",
+      "name": "Not Available"
+    }
+  ],
+  "supervisorRoles": [
+    {
+      "id": "14",
+      "name": "Attending is in patient care area and immediately available to assist"
+    },
+    {
+      "id": "15",
+      "name": "Attending is in the facility and immediately available to assist"
+    },
+    {
+      "id": "16",
+      "name": "Attending is off-site but within 30 minutes (max) of facility"
+    },
+    {
+      "id": "17",
+      "name": "Attending physically present in room and directly involved"
+    }
+  ]
+}

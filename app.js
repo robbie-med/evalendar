@@ -1,0 +1,967 @@
+import {
+  key,
+  iso,
+  dateOf,
+  offset,
+  shiftMonth,
+  centralNow,
+  normalizeShifts,
+  coverage,
+  deliveryCoverage,
+  parseFacultyGrid,
+  payload,
+} from "./model.js";
+const $ = (id) => document.getElementById(id);
+const HOSTED = false;
+const EV = HOSTED ? "/api/ev" : "https://ev-api.robbiemed.org";
+const DH = HOSTED ? "/api/dh" : "https://dh-api.robbiemed.org";
+$("amionCode").closest("label").hidden = HOSTED;
+const read = (k, f) =>
+  JSON.parse(localStorage.getItem("evalendar." + k) || "null") ?? f;
+const put = (k, v) => localStorage.setItem("evalendar." + k, JSON.stringify(v));
+const records = () =>
+  Object.keys(localStorage)
+    .filter((k) => k.startsWith("evalendar.record."))
+    .map((k) => JSON.parse(localStorage[k]))
+    .filter((r) => r.owner === owner());
+const persist = (r) => put("record." + r.id, r);
+const sess = () =>
+  JSON.parse(sessionStorage.getItem("evalendar.session") || "null");
+const owner = () => String(sess()?.userID || "device");
+const preferences = () => read("prefs." + owner(), {});
+const pref = (k, v) => put("prefs." + owner(), { ...preferences(), [k]: v });
+const btn = (label, fn, cls = "") => {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = cls;
+  b.textContent = label;
+  b.onclick = fn;
+  return b;
+};
+const node = (tag, text) => {
+  const n = document.createElement(tag);
+  n.textContent = text;
+  return n;
+};
+const option = (r) => new Option(r.name, r.id);
+const fullDate = (day) =>
+  dateOf(day).toLocaleDateString("en-US", {
+    weekday: "short",
+    month: "long",
+    day: "numeric",
+    year: "numeric",
+  });
+const defs = {
+  siteID: ["Site", "sites", "138"],
+  settingID: ["Care setting", "settings", "1"],
+  ageID: ["Age group", "ages", ""],
+  genderID: ["Gender", "genders", ""],
+  supervisorRoleID: ["Supervision", "supervisorRoles", "14"],
+};
+let catalog = await (await fetch("catalog.json")).json();
+let day = centralNow().day,
+  month = day.slice(0, 7),
+  d,
+  rows = [],
+  blocks = [],
+  rotations = [],
+  version = 0,
+  queryVersion = 0,
+  source = "",
+  live = false,
+  reviewData,
+  busy = false;
+const lookup = (group, id) =>
+  catalog[group]?.find((x) => String(x.id) === String(id))?.name || "";
+const activity = () => lookup("activities", d.activityID);
+const delivery = () =>
+  d.procedures.some((p) =>
+    /delivery|caesarean section/i.test(lookup("procedures", p.id)),
+  );
+const night = () => d.time < "12:00" || d.time >= "17:00";
+function blank(date) {
+  const obj = {
+    id: crypto.randomUUID(),
+    owner: owner(),
+    day: date,
+    time: centralNow().time,
+    procedures: [],
+    activityID: "",
+    faculty: "",
+    supervisorID: "",
+    manual: false,
+    fin: "",
+    notes: "",
+    status: "draft",
+  };
+  for (const [id, [, , v]] of Object.entries(defs)) obj[id] = v;
+  return obj;
+}
+function select(id, group, value, empty = "Choose…") {
+  const el = $(id);
+  el.replaceChildren(new Option(empty, ""), ...catalog[group].map(option));
+  el.value = value;
+}
+function makeFields() {
+  $("fields").replaceChildren();
+  for (const [id, [label, group]] of Object.entries(defs)) {
+    const l = node("label", label),
+      s = document.createElement("select");
+    s.id = id;
+    l.append(s);
+    $("fields").append(l);
+    select(id, group, d[id]);
+    s.onchange = () => {
+      d[id] = s.value;
+      d[id + "Changed"] = true;
+    };
+  }
+}
+function renderEditor() {
+  $("selectedTitle").textContent = fullDate(day).replace(/, \d{4}$/, "");
+  $("editorMode").textContent = d.saved ? "EDIT DRAFT" : "NEW ENCOUNTER";
+  $("time").value = d.time;
+  $("fin").value = d.fin;
+  $("notes").value = d.notes;
+  $("procSearch").value = "";
+  $("procResults").replaceChildren();
+  $("supResults").replaceChildren();
+  select("activity", "activities", d.activityID);
+  makeFields();
+  renderProcedures();
+  suggest();
+}
+function addProcedure(p) {
+  if (d.procedures.some((x) => x.id === p.id)) return;
+  d.procedures.push({ id: p.id, role: "2" });
+  if (delivery()) {
+    for (const id of ["ageID", "genderID"])
+      if (!d[id + "Changed"]) {
+        d[id] = "1";
+        $(id).value = "1";
+      }
+  }
+  $("procSearch").value = "";
+  $("procResults").replaceChildren();
+  renderProcedures();
+  suggest();
+}
+function renderProcedures() {
+  $("quick").replaceChildren();
+  $("chosen").replaceChildren();
+  const quick = [
+    ["Vaginal delivery", "Vaginal Delivery ***"],
+    ["C-section", "Caesarean Section ***"],
+    ["Perineal repair", "Perineal Laceration Repair 1st/ 2nd degree"],
+  ];
+  for (const id of preferences().recentProcedures || []) {
+    const name = lookup("procedures", id);
+    if (name && !quick.some((q) => q[1] === name))
+      quick.push([name.replace(/\s*\*+$/, ""), name]);
+  }
+  for (const [label, name] of quick) {
+    const p = catalog.procedures.find((r) => r.name === name);
+    if (!p) continue;
+    const b = btn(label, () => addProcedure(p));
+    b.setAttribute(
+      "aria-pressed",
+      d.procedures.some((x) => x.id === p.id),
+    );
+    $("quick").append(b);
+  }
+  for (const p of d.procedures) {
+    const box = node("div", "");
+    box.className = "picked";
+    box.append(node("span", lookup("procedures", p.id)));
+    const remove = btn("×", () => {
+      d.procedures = d.procedures.filter((x) => x !== p);
+      renderProcedures();
+      suggest();
+    });
+    remove.setAttribute("aria-label", "Remove " + lookup("procedures", p.id));
+    box.append(remove);
+    const role = document.createElement("select");
+    role.setAttribute("aria-label", "Role for " + lookup("procedures", p.id));
+    role.replaceChildren(...catalog.procedureRoles.map(option));
+    role.value = p.role;
+    role.onchange = () => (p.role = role.value);
+    box.append(role);
+    $("chosen").append(box);
+  }
+}
+$("procSearch").oninput = () => {
+  const q = key($("procSearch").value);
+  $("procResults").replaceChildren();
+  if (q)
+    for (const r of catalog.procedures.filter((r) => key(r.name).includes(q)))
+      $("procResults").append(btn(r.name, () => addProcedure(r)));
+  if (q && !$("procResults").children.length)
+    $("procResults").textContent = "No matching procedures.";
+};
+function rotation() {
+  const name = key(preferences().resident),
+    at = day + "T" + d.time;
+  const shift =
+    name &&
+    rows.find((r) => key(r.name) === name && r.start <= at && at < r.end);
+  return shift?.assignment || rotations.find((r) => r.date === day)?.name || "";
+}
+function suggest() {
+  queryVersion++;
+  $("supResults").replaceChildren();
+  const rot = rotation(),
+    mappings = preferences().activities || {};
+  if (!d.activityManual) {
+    const match = catalog.activities.find((r) => key(r.name) === key(rot));
+    d.activityID =
+      (preferences().dayActivities || {})[day + "|" + rot] ||
+      mappings[rot] ||
+      match?.id ||
+      (/^OB1-[DN]$/i.test(rot)
+        ? catalog.activities.find((r) => r.name === "OB PGY1")?.id
+        : "") ||
+      "";
+    $("activity").value = d.activityID;
+  }
+  const args = {
+    rows,
+    blocks,
+    day,
+    time: d.time,
+    activity: activity(),
+    rotation: rot,
+    nightLabel: preferences().nightLabel,
+    nightRoster: read("nightRoster", {}),
+  };
+  const emergency =
+    !delivery() &&
+    (/^ER($|[ -])/.test(activity()) ||
+      d.procedures.some((p) =>
+        /^ER Encounter/i.test(lookup("procedures", p.id)),
+      ));
+  const candidates = delivery() ? deliveryCoverage(args) : coverage(args);
+  $("faculty").readOnly = emergency;
+  if (emergency) {
+    d.manual = false;
+    d.faculty = "No Supervisor or Supervisor Not Listed";
+    d.supervisorID = "0";
+    $("faculty").value = d.faculty;
+    $("evidence").textContent =
+      "Program default for emergency department encounters.";
+    $("rememberNight").hidden = true;
+    return;
+  }
+  let message = d.manual ? "Manually selected for this encounter." : "";
+  if (!d.manual) {
+    const name = candidates.length === 1 ? candidates[0].name : "";
+    const known = (preferences().directory || {})[key(name)];
+    d.faculty = known?.name || name;
+    d.supervisorID = known?.id ?? "";
+    message = name
+      ? candidates[0].why
+      : candidates.length
+        ? "Overlapping coverage. Choose a physician."
+        : delivery()
+          ? (night() ? "OB night cover" : "FMIS attending") +
+            " · no named coverage for this time."
+          : "Choose a physician or select a rotation to match coverage.";
+    if (candidates.length > 1)
+      for (const c of candidates)
+        $("supResults").append(
+          btn(c.name, () => pickFaculty(c.name, "", true)),
+        );
+  }
+  $("faculty").value = d.faculty;
+  $("evidence").textContent = message;
+  $("rememberNight").hidden = !(
+    delivery() &&
+    night() &&
+    d.manual &&
+    d.faculty.trim()
+  );
+  if (d.faculty && d.supervisorID === "" && sess())
+    void searchFaculty(d.faculty, !d.manual);
+}
+function pickFaculty(name, id, manual = true) {
+  d.faculty = name;
+  d.supervisorID = id;
+  d.manual = manual;
+  suggest();
+}
+$("faculty").oninput = () => {
+  d.manual = true;
+  d.faculty = $("faculty").value;
+  d.supervisorID = "";
+  $("supResults").replaceChildren();
+  $("evidence").textContent =
+    "Manual entry. Match the E*Value directory before submission.";
+  $("rememberNight").hidden = !(delivery() && night() && d.faculty.trim());
+  queryVersion++;
+  if (sess() && d.faculty.trim().length >= 2)
+    void searchFaculty(d.faculty, false);
+};
+async function api(base, path, { body, token } = {}) {
+  const headers = {};
+  if (HOSTED && base === DH) token = sess()?.session;
+  if (token) headers["X-Session"] = token;
+  if (body) headers["Content-Type"] = "application/json";
+  const res = await fetch(base + path, {
+    method: body ? "POST" : "GET",
+    headers,
+    body: body ? JSON.stringify(body) : undefined,
+    signal: AbortSignal.timeout(45000),
+  });
+  const data = await res.json();
+  if (!res.ok || !data.ok) throw Error(data.reason || "Request failed");
+  return data;
+}
+async function searchFaculty(name, auto) {
+  const n = ++queryVersion;
+  await new Promise((r) => setTimeout(r, 250));
+  if (n !== queryVersion) return;
+  try {
+    const search = name.split(",")[0].trim();
+    const { supervisors } = await api(
+      EV,
+      "/supervisors?q=" + encodeURIComponent(search),
+      { token: sess()?.session },
+    );
+    if (n !== queryVersion) return;
+    $("supResults").replaceChildren();
+    const [family, initials = ""] = name.split(",").map(key);
+    const match = supervisors.filter((s) => {
+      if (key(s.name) === key(name)) return true;
+      const [last, given = ""] = s.name.split(",").map(key);
+      return (
+        auto && last === family && (!initials || given.startsWith(initials))
+      );
+    });
+    if (auto && match.length === 1) {
+      d.faculty = match[0].name;
+      d.supervisorID = String(match[0].id);
+      $("faculty").value = d.faculty;
+      return;
+    }
+    for (const s of supervisors)
+      $("supResults").append(
+        btn(s.name, () => {
+          if (auto)
+            pref("directory", { ...preferences().directory, [key(name)]: s });
+          pickFaculty(s.name, String(s.id));
+        }),
+      );
+    if (!supervisors.length)
+      $("evidence").textContent = "No directory match. Search by last name.";
+  } catch {
+    if (n === queryVersion)
+      $("evidence").textContent =
+        "Directory unavailable. Reconnect to E*Value or save a draft.";
+  }
+}
+$("rememberNight").onclick = () => {
+  const anchor = d.time < "12:00" ? offset(day, -1) : day;
+  put("nightRoster", {
+    ...read("nightRoster", {}),
+    [anchor]: d.faculty.trim(),
+  });
+  $("notice").textContent =
+    "OB night cover saved for " +
+    anchor +
+    " at 17:00 through the next morning.";
+};
+$("activity").onchange = () => {
+  d.activityManual = true;
+  d.activityID = $("activity").value;
+  pref("dayActivities", {
+    ...preferences().dayActivities,
+    [day + "|" + rotation()]: d.activityID,
+  });
+  if (rotation() && d.activityID)
+    pref("activities", {
+      ...preferences().activities,
+      [rotation()]: d.activityID,
+    });
+  suggest();
+};
+$("time").oninput = () => {
+  d.time = $("time").value;
+  d.manual = false;
+  suggest();
+};
+$("notes").oninput = () => (d.notes = $("notes").value);
+$("fin").oninput = () => (d.fin = $("fin").value);
+function drawCalendar() {
+  const entries = records(),
+    first = month + "-01",
+    start = offset(first, -dateOf(first).getDay()),
+    today = centralNow().day;
+  $("monthTitle").textContent = dateOf(first).toLocaleDateString("en-US", {
+    month: "long",
+    year: "numeric",
+  });
+  $("days").replaceChildren();
+  const count =
+    Math.ceil(
+      (dateOf(first).getDay() +
+        dateOf(offset(shiftMonth(month, 1) + "-01", -1)).getDate()) /
+        7,
+    ) * 7;
+  for (let i = 0; i < count; i++) {
+    const date = offset(start, i),
+      b = btn("", () => chooseDay(date), "day");
+    if (!date.startsWith(month)) b.classList.add("outside");
+    if (date === today) b.classList.add("today");
+    b.setAttribute("aria-label", fullDate(date));
+    b.setAttribute("aria-pressed", date === day);
+    const num = node("span", String(+date.slice(-2)));
+    num.className = "num";
+    b.append(num);
+    const mine = rotations.find((x) => x.date === date)?.name;
+    const label =
+      mine ||
+      rows.find((r) => key(r.assignment) === "fmis" && r.start.startsWith(date))
+        ?.name;
+    if (label) {
+      const tag = node("span", label);
+      tag.className = "tag";
+      tag.title = (mine ? "Rotation · " : "FMIS attending · ") + label;
+      b.append(tag);
+    }
+    const logs = entries.filter((r) => r.day === date);
+    if (logs.length) {
+      const t = node("span", logs.length + " logged");
+      t.className = "tag logtag";
+      t.textContent =
+        logs.length + " " + (logs.length === 1 ? "entry" : "entries");
+      b.append(t);
+    }
+    $("days").append(b);
+  }
+  $("source").textContent = source;
+  $("entryCount").textContent = entries.length;
+  $("dayHeading").textContent =
+    dateOf(day).toLocaleDateString("en-US", {
+      month: "short",
+      day: "numeric",
+    }) + " entries";
+  renderList(
+    "dayEntries",
+    entries.filter((r) => r.day === day),
+  );
+  renderList("allEntries", entries);
+}
+function renderList(id, items) {
+  const root = $(id);
+  root.replaceChildren();
+  if (!items.length) {
+    const p = node(
+      "p",
+      id === "allEntries"
+        ? "Your saved drafts and submissions will appear here."
+        : "No entries for this day.",
+    );
+    p.className = "empty";
+    root.append(p);
+    return;
+  }
+  for (const r of items.sort((a, b) =>
+    (b.day + b.time).localeCompare(a.day + a.time),
+  )) {
+    const b = btn(
+      r.procedures.map((p) => lookup("procedures", p.id)).join(" + "),
+      () => openRecord(r),
+      "record",
+    );
+    const status = {
+      draft: "Draft",
+      sent: "Submitted",
+      pending: "Verify in E*Value",
+    }[r.status];
+    b.append(
+      node(
+        "small",
+        [r.day, r.time, r.faculty, status].filter(Boolean).join(" · "),
+      ),
+    );
+    root.append(b);
+  }
+}
+function chooseDay(next) {
+  if (busy) return;
+  const changed = next.slice(0, 7) !== month;
+  month = next.slice(0, 7);
+  day = next;
+  if (d.saved) d = blank(day);
+  else {
+    d.day = day;
+    d.manual = false;
+    d.activityManual = false;
+  }
+  if (changed) {
+    rows = [];
+    blocks = [];
+    rotations = [];
+    void schedule(live);
+  }
+  $("notice").textContent = "";
+  renderEditor();
+  drawCalendar();
+  if (matchMedia("(max-width:840px)").matches)
+    $("editor").scrollIntoView({ behavior: "smooth" });
+}
+function tab(list) {
+  $("workspace").hidden = list;
+  $("entries").hidden = !list;
+  $("showLogs").setAttribute("aria-pressed", list);
+  $("showCal").setAttribute("aria-pressed", !list);
+}
+$("showLogs").onclick = () => {
+  drawCalendar();
+  tab(true);
+};
+$("showCal").onclick = () => tab(false);
+$("prev").onclick = () => chooseDay(shiftMonth(month, -1) + "-01");
+$("next").onclick = () => chooseDay(shiftMonth(month, 1) + "-01");
+$("today").onclick = () => chooseDay(centralNow().day);
+function openRecord(r) {
+  if (r.status !== "draft") {
+    showReview(r, true);
+    return;
+  }
+  tab(false);
+  const changed = month !== r.day.slice(0, 7);
+  month = r.day.slice(0, 7);
+  day = r.day;
+  d = structuredClone(r);
+  d.manual = !!r.faculty;
+  d.activityManual = !!r.activityID;
+  if (changed) {
+    rows = [];
+    blocks = [];
+    rotations = [];
+    void schedule(live);
+  }
+  renderEditor();
+  drawCalendar();
+  $("notice").textContent = "Editing saved draft.";
+}
+async function facultyBlocks(m, code) {
+  if (HOSTED)
+    return (await api("/api", "/faculty?m=" + m, { token: sess()?.session }))
+      .blocks;
+  const start = dateOf(m + "-01"),
+    y = start.getFullYear() - (start.getMonth() < 6 ? 1 : 0);
+  const first =
+    Math.round(
+      (Date.UTC(start.getFullYear(), start.getMonth(), 1) - Date.UTC(y, 6, 1)) /
+        86400000,
+    ) + 1;
+  const length = dateOf(offset(shiftMonth(m, 1) + "-01", -1)).getDate();
+  const q = new URLSearchParams({
+    Lo: code,
+    Page: "Block",
+    Skill: "1",
+    Syr: y,
+    Blks: first + "-" + (first + length - 1),
+    Fsiz: 0,
+  });
+  const res = await fetch("https://www.amion.com/cgi-bin/ocs?" + q, {
+    signal: AbortSignal.timeout(15000),
+    referrerPolicy: "no-referrer",
+  });
+  if (!res.ok) throw Error("Amion faculty unavailable");
+  const doc = new DOMParser().parseFromString(await res.text(), "text/html");
+  return parseFacultyGrid(doc, m);
+}
+async function schedule(refresh = false) {
+  const n = ++version,
+    m = month,
+    prev = shiftMonth(m, -1),
+    prefs = preferences(),
+    code = HOSTED ? "" : sessionStorage.getItem("amionCode") || "";
+  const suffix = code ? "&lo=" + encodeURIComponent(code) : "";
+  source = "Reading coverage…";
+  drawCalendar();
+  if (HOSTED && !sess()) {
+    rows = [];
+    blocks = [];
+    rotations = [];
+    source = "Sign in to load program coverage.";
+    drawCalendar();
+    suggest();
+    return;
+  }
+  if (!HOSTED)
+    try {
+      const snapshot = await (await fetch("schedule?month=" + m)).json();
+      if (n !== version) return;
+      rows = snapshot.rows;
+      source = snapshot.available
+        ? "Saved Amion schedule · Central time"
+        : "No saved schedule for this month";
+    } catch {
+      if (n !== version) return;
+      rows = [];
+      source = "Local schedule unavailable";
+    }
+  drawCalendar();
+  suggest();
+  if (!refresh) return;
+  live = true;
+  source += " · refreshing";
+  drawCalendar();
+  const shifts = async (requested) => {
+    const get = (monthKey) => api(DH, "/amion?m=" + monthKey + suffix);
+    const response = await get(requested);
+    // Some Amion exports interpret Year as the July-start academic year.
+    if (
+      +requested.slice(5) <= 6 &&
+      !response.rows.some((r) => r.date.startsWith(requested))
+    ) {
+      return get(shiftMonth(requested, -12));
+    }
+    return response;
+  };
+  const requests = [
+    shifts(m),
+    shifts(prev),
+    HOSTED && prefs.resident
+      ? api(DH, "/amion/me?m=" + m, { body: { name: prefs.resident } })
+      : prefs.resident
+        ? api(
+            DH,
+            "/amion/me?m=" +
+              m +
+              "&name=" +
+              encodeURIComponent(prefs.resident) +
+              suffix,
+          )
+        : null,
+    HOSTED || code ? facultyBlocks(m, code) : null,
+    HOSTED || code ? facultyBlocks(prev, code) : null,
+  ];
+  const [current, prior, me, faculty, oldFaculty] =
+    await Promise.allSettled(requests);
+  if (n !== version) return;
+  const messages = [];
+  if (current.value?.rows?.some((r) => r.date.startsWith(m))) {
+    const before = prior.value?.rows?.filter((r) => r.date.startsWith(prev));
+    rows = [
+      ...(before?.length
+        ? normalizeShifts(before)
+        : rows.filter((r) => r.start.startsWith(prev))),
+      ...normalizeShifts(
+        current.value.rows.filter((r) => r.date.startsWith(m)),
+      ),
+    ];
+    source = "Live Amion shifts";
+    if (!before?.length) messages.push("prior month unverified");
+  } else {
+    source = source.replace(" · refreshing", "");
+    messages.push("live shifts unavailable");
+  }
+  rotations = me.value?.rotations || [];
+  blocks = [...(faculty.value || []), ...(oldFaculty.value || [])];
+  if (me.status === "rejected") messages.push("resident rotation unavailable");
+  if (faculty.status === "rejected")
+    messages.push("faculty blocks unavailable");
+  source = [source, ...messages].join(" · ");
+  drawCalendar();
+  suggest();
+}
+$("refresh").onclick = () => void schedule(true);
+function validate(entry, full = false) {
+  if (!entry.procedures.length) throw Error("Choose at least one procedure.");
+  if (!entry.time) throw Error("Choose the procedure time.");
+  if (!full) return;
+  const now = centralNow();
+  if (entry.day + "T" + entry.time > now.day + "T" + now.time)
+    throw Error("This encounter is in the future. Check the date and time.");
+  if (!lookup("activities", entry.activityID))
+    throw Error("Choose the E*Value rotation / activity.");
+  for (const [id, [label, group]] of Object.entries(defs)) {
+    if (!lookup(group, entry[id])) {
+      $("context").open = true;
+      throw Error("Choose " + label.toLowerCase() + " in encounter details.");
+    }
+  }
+  if (entry.supervisorID === "" || !entry.faculty)
+    throw Error("Choose the supervising physician from the E*Value directory.");
+  if (
+    entry.procedures.some(
+      (p) => !lookup("procedures", p.id) || !lookup("procedureRoles", p.role),
+    )
+  )
+    throw Error("Choose a current procedure and role.");
+}
+function savedRecord() {
+  return read("record." + d.id, null);
+}
+function checkWritable() {
+  const existing = savedRecord();
+  if (
+    existing &&
+    (existing.status !== "draft" || existing.revision !== d.revision)
+  )
+    throw Error(
+      "This entry changed in another tab. Open its latest version in My entries.",
+    );
+}
+function saveDraft() {
+  validate(d);
+  checkWritable();
+  d.saved = true;
+  d.revision = crypto.randomUUID();
+  persist(d);
+}
+function nextCase(message) {
+  pref(
+    "recentProcedures",
+    [
+      ...new Set([
+        ...d.procedures.map((p) => p.id),
+        ...(preferences().recentProcedures || []),
+      ]),
+    ].slice(0, 3),
+  );
+  d = blank(day);
+  $("context").open = false;
+  renderEditor();
+  drawCalendar();
+  $("notice").textContent = message;
+}
+$("draft").onclick = async () => {
+  try {
+    await navigator.locks.request("evalendar-" + d.id, () => {
+      saveDraft();
+      nextCase(
+        "Draft saved on this device. Open it from the calendar to continue.",
+      );
+    });
+  } catch (e) {
+    $("notice").textContent = e.message;
+  }
+};
+function showReview(r, readonly = false) {
+  reviewData = structuredClone(r);
+  const root = $("reviewBody");
+  root.replaceChildren();
+  const warn = node(
+    "p",
+    readonly
+      ? r.status === "sent"
+        ? "E*Value confirmed this submission."
+        : "Submission outcome unknown. Check your E*Value log before recording another copy."
+      : r.supervisorID === "0"
+        ? "This permanently records the encounter with no listed supervisor."
+        : "Submitting immediately emails " +
+          r.faculty +
+          " and permanently records this encounter.",
+  );
+  warn.className = "warn";
+  root.append(warn);
+  const dl = node("dl", ""),
+    line = (k, v) => dl.append(node("dt", k), node("dd", v || "—"));
+  line(
+    "Supervising physician",
+    r.faculty +
+      (r.supervisorID !== "" ? " · E*Value ID " + r.supervisorID : ""),
+  );
+  line("Encounter", fullDate(r.day) + " · " + r.time + " CT");
+  line("Rotation", lookup("activities", r.activityID));
+  for (const p of r.procedures)
+    line(lookup("procedures", p.id), lookup("procedureRoles", p.role));
+  for (const [id, [label, group]] of Object.entries(defs))
+    line(label, lookup(group, r[id]));
+  if (r.fin) line("Encounter tag / FIN", r.fin);
+  if (r.notes) line("Notes", r.notes);
+  root.append(dl);
+  if (!readonly) {
+    const label = node("label", ""),
+      check = document.createElement("input");
+    check.type = "checkbox";
+    check.id = "confirmRecipient";
+    label.className = "recipient";
+    label.append(
+      check,
+      document.createTextNode("I confirm " + r.faculty + " as the supervisor."),
+    );
+    check.onchange = () => ($("send").disabled = !check.checked);
+    root.append(label);
+  }
+  $("send").hidden = readonly;
+  $("send").disabled = true;
+  $("back").textContent = readonly ? "Close" : "Back to edit";
+  $("sendMsg").textContent = "";
+  $("confirm").showModal();
+  $("back").focus();
+}
+$("review").onclick = () => {
+  try {
+    validate(d);
+    if (!sess()) {
+      openSetup("Sign in to match the supervisor and review this case.");
+      return;
+    }
+    validate(d, true);
+    checkWritable();
+    showReview(d);
+  } catch (e) {
+    $("notice").textContent = e.message;
+  }
+};
+$("send").onclick = async () => {
+  if (
+    busy ||
+    !reviewData ||
+    $("send").hidden ||
+    !$("confirmRecipient")?.checked
+  )
+    return;
+  busy = true;
+  $("send").disabled = true;
+  $("back").disabled = true;
+  $("confirm").querySelector(".close").disabled = true;
+  const entry = structuredClone(reviewData);
+  try {
+    await navigator.locks.request("evalendar-" + entry.id, async () => {
+      checkWritable();
+      if (!sess() || String(sess().userID) !== entry.owner)
+        throw Error("Reconnect the account that owns this draft.");
+      validate(entry, true);
+      const body = payload(entry, catalog);
+      entry.status = "pending";
+      entry.saved = true;
+      entry.revision = crypto.randomUUID();
+      persist(entry);
+      try {
+        await api(EV, "/save", { body, token: sess().session });
+      } catch (err) {
+        if (err.message === "SESSION_EXPIRED") {
+          entry.status = "draft";
+          persist(entry);
+          d = structuredClone(entry);
+          throw Error(
+            "Session expired before submission. Sign in again to continue.",
+          );
+        }
+        $("confirm").close();
+        nextCase(
+          "Delivery to E*Value could not be confirmed. Check E*Value before entering another copy.",
+        );
+        return;
+      }
+      entry.status = "sent";
+      persist(entry);
+      $("confirm").close();
+      nextCase("Submitted to E*Value.");
+    });
+  } catch (e) {
+    $("sendMsg").textContent = e.message;
+  } finally {
+    busy = false;
+    $("back").disabled = false;
+    $("confirm").querySelector(".close").disabled = false;
+    drawCalendar();
+  }
+};
+$("confirm").oncancel = (e) => {
+  if (busy) e.preventDefault();
+};
+$("back").onclick = () => $("confirm").close();
+document
+  .querySelectorAll(".close")
+  .forEach((b) => (b.onclick = () => b.closest("dialog").close()));
+function openSetup(msg = "") {
+  $("resident").value = preferences().resident || "";
+  $("nightLabel").value = preferences().nightLabel || "";
+  if (!HOSTED) $("amionCode").value = sessionStorage.getItem("amionCode") || "";
+  $("accountMsg").textContent = msg;
+  $("signout").hidden = !sess();
+  $("setup").showModal();
+}
+$("account").onclick = () => openSetup();
+$("scheduleForm").onsubmit = (e) => {
+  e.preventDefault();
+  pref("resident", $("resident").value.trim());
+  const label = $("nightLabel").value.trim();
+  if (["ob1n", "ob1d", "nc"].includes(key(label))) {
+    $("accountMsg").textContent =
+      "Choose a faculty assignment. This label identifies a resident shift.";
+    return;
+  }
+  pref("nightLabel", label);
+  if (!HOSTED) sessionStorage.setItem("amionCode", $("amionCode").value.trim());
+  $("setup").close();
+  void schedule(true);
+};
+$("loginForm").onsubmit = async (e) => {
+  e.preventDefault();
+  $("login").disabled = true;
+  $("accountMsg").textContent = "Connecting to E*Value…";
+  try {
+    const result = await api(EV, "/login", {
+      body: {
+        username: $("username").value.trim(),
+        password: $("password").value,
+      },
+    });
+    const data = await api(EV, "/lookups", { token: result.session });
+    if (
+      ![
+        "procedures",
+        "activities",
+        "procedureRoles",
+        "sites",
+        "settings",
+        "ages",
+        "genders",
+        "supervisorRoles",
+      ].every((k) => Array.isArray(data[k]) && data[k].length)
+    )
+      throw Error(
+        "E*Value returned an incomplete catalog. Try signing in again.",
+      );
+    const priorOwner = owner(),
+      id = String(result.userID);
+    if (priorOwner === "device") {
+      for (const r of records()) {
+        r.owner = id;
+        persist(r);
+      }
+      put("prefs." + id, { ...preferences(), ...read("prefs." + id, {}) });
+    }
+    sessionStorage.setItem(
+      "evalendar.session",
+      JSON.stringify({ session: result.session, userID: id }),
+    );
+    catalog = data;
+    sessionStorage.setItem("evalendar.catalog", JSON.stringify(data));
+    if (priorOwner === "device") d.owner = id;
+    else if (priorOwner !== id) d = blank(day);
+    $("setup").close();
+    $("account").textContent = "Connections";
+    renderEditor();
+    drawCalendar();
+    void schedule(true);
+  } catch (e) {
+    $("accountMsg").textContent = "Sign-in failed. " + e.message;
+  } finally {
+    $("password").value = "";
+    $("login").disabled = false;
+  }
+};
+$("signout").onclick = () => {
+  sessionStorage.removeItem("evalendar.session");
+  sessionStorage.removeItem("evalendar.catalog");
+  sessionStorage.removeItem("amionCode");
+  location.reload();
+};
+window.addEventListener("storage", () => drawCalendar());
+if (sess() && sessionStorage.getItem("evalendar.catalog"))
+  catalog = JSON.parse(sessionStorage.getItem("evalendar.catalog"));
+$("account").textContent = sess() ? "Connections" : "Connect accounts";
+d = blank(day);
+renderEditor();
+drawCalendar();
+void schedule(true);
