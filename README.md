@@ -15,20 +15,20 @@ Double-click **Start Evalendar.bat** to open the monthly procedure calendar on t
 - **Connections → E*Value account** uses the existing encounter logger’s proxy. Signing in refreshes the program catalog and enables the supervisor directory. The application keeps its session token in this tab and does not persist the password. A schedule suggestion must resolve to an E*Value supervisor ID before submission.
 - The bundled catalog contains program lookup IDs and labels extracted from the existing encounter logger’s lookup responses. Site, care setting, and supervision start with the previous logger’s defaults. Deliveries also start with adult and female selected. All appear in review. Correct these under **Encounter details** or in each procedure’s role selector.
 - The date is submitted to E*Value. Time is used locally to match coverage. Drafts and this app’s submission history, including optional notes and encounter tags, stay in this browser profile. Use a personal device/profile. My entries shows cases recorded through this app. Clearing browser data clears local entries.
-- The local launcher uses the existing proxies directly. The hosted build uses same-origin Cloudflare Pages Functions. Case history remains in the resident's browser in both versions.
+- The local launcher uses the existing proxies directly. The hosted build uses a same-origin Cloudflare Worker. Case history remains in the resident's browser in both versions.
 
 ## Verification
 
 `node --test test_calendar.mjs` checks coverage boundaries, overnight carryover, ambiguity, and resident exclusion. `python -m unittest test_flow` runs the mobile calendar-to-submission flow in isolated Playwright browser sessions with mocked external endpoints. It also checks a lost submission response. The browser test uses Microsoft Edge by default and accepts a Chromium channel through `TEST_BROWSER`.
 
 
-## Host on Cloudflare Pages from GitHub
+## Host on Cloudflare Workers
 
-Connect the `robbie-med/evalendar` GitHub repository to a Cloudflare **Pages** project named `evalendar`. Use the repository root, build command `node scripts/build-pages.mjs`, and output directory `dist`. The build publishes the five application assets and browser security headers. Pages also deploys the API in `functions/api`. GitHub Pages alone can serve the frontend, but the authenticated schedule and submission routes require a backend.
+The site runs as the Cloudflare Worker `evalendar` at `https://evalendar.robbiemed.org` (see `wrangler.toml`). Deploy with `node scripts/build-pages.mjs && npx wrangler deploy`. The build publishes the five application assets and browser security headers to `dist`; `worker.js` serves the API in `functions/api` under `/api/*`. Pushing to GitHub does not deploy. GitHub Pages alone can serve the frontend, but the authenticated schedule and submission routes require a backend.
 
 Run `python scripts/hosting_secrets.py` locally. Enter the program's Amion key and each authorized resident's E*Value username and Amion name. The script creates a gitignored private file, `.secrets.local.json`, containing the Amion key, a random 256-bit secret and keyed HMACs of both resident identifiers. Preserve this file privately to update membership later. Re-running the script can add a resident or remove an account by entering its username and leaving the Amion name empty.
 
-With the intended Cloudflare account authenticated, run `npx wrangler pages secret bulk .secrets.local.json --project-name evalendar` and redeploy the production build. Configure preview secrets separately only for authorized preview environments. The backend refuses requests when required secrets are absent. Optionally set `OB_NIGHT_ASSIGNMENT` to the program's exact faculty shift label if the built-in aliases do not match.
+With the intended Cloudflare account authenticated, run `npx wrangler secret bulk .secrets.local.json`. Secrets apply without a rebuild. The backend refuses requests when required secrets are absent. Optionally set `OB_NIGHT_ASSIGNMENT` to the program's exact faculty shift label if the built-in aliases do not match.
 
 Hosted residents sign in with E*Value, then enter their own Amion name in Connections. The backend checks the roster and successful upstream login, binds the resulting session to that account for at most eight hours, and checks membership again on subsequent requests. The Amion program key is sent server-to-server to the program's existing duty-hours proxy and Amion. Browsers receive faculty coverage and their own shifts. Cloudflare processes login and submission traffic as a proxy. Use the residency's approved hosting account and data-handling configuration before enabling real cases.
 
