@@ -102,3 +102,20 @@ test("Amion's OB HOSP shift is the OB night cover, including the next morning", 
       ["Night Doc"],
     );
 });
+
+test("greeting names and niceties", async () => {
+  const { surname, partOfDay, nicety } = await import("./model.js");
+  assert.equal(surname("GARCIA"), "Garcia");
+  assert.equal(surname("JOHNSON, K"), "Johnson");
+  assert.equal(surname("SMITH-JONES"), "Smith-Jones");
+  assert.deepEqual(["06:00", "12:00", "17:00"].map(partOfDay), ["morning", "afternoon", "evening"]);
+  const seen = new Set();
+  for (let i = 0; i < 200; i++) {
+    const s = nicety({ desc: "Light rain", tempF: "58" });
+    assert.match(s, /^\S.*[.!]$/);
+    assert.ok(!/undefined|NaN/.test(s));
+    seen.add(s);
+  }
+  assert.ok(seen.size > 100);
+  assert.match(nicety({ desc: "Light rain", tempF: "58" }, () => 0.99), /light rain and 58°F in Tulsa/);
+});

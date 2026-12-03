@@ -13,5 +13,5 @@ await writeFile(
 );
 await writeFile(
   new URL("_headers", output),
-  "/*\n  Referrer-Policy: no-referrer\n  X-Content-Type-Options: nosniff\n  Content-Security-Policy: default-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'\n",
+  "/*\n  Referrer-Policy: no-referrer\n  X-Content-Type-Options: nosniff\n  Content-Security-Policy: default-src 'self'; connect-src 'self' https://wttr.in; frame-ancestors 'none'; base-uri 'none'; form-action 'self'\n",
 );

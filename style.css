@@ -3,11 +3,34 @@
     16px/1.45 "Segoe UI",
     system-ui,
     sans-serif;
-  color: #192f2c;
-  background: #f4f7f6;
-  --green: #15594d;
-  --line: #d6e1dd;
+  color: var(--text);
+  background: var(--bg);
+  color-scheme: light;
+  --accent: #15594d;
+  --on-accent: white;
+  --bg: #f4f7f6;
+  --surface: white;
+  --text: #192f2c;
   --muted: #526861;
+  --line: #d6e1dd;
+  --ink: var(--accent);
+  --soft: color-mix(in oklab, var(--accent) 9%, var(--surface));
+  --subtle: color-mix(in oklab, var(--accent) 4%, var(--surface));
+  --border: color-mix(in oklab, var(--accent) 22%, var(--surface));
+  --head: color-mix(in oklab, var(--accent) 78%, black);
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0e1513;
+  --surface: #172120;
+  --text: #e2ebe8;
+  --muted: #9fb3ac;
+  --line: #2a3936;
+  --ink: color-mix(in oklab, var(--accent) 45%, white);
+  --soft: color-mix(in oklab, var(--accent) 22%, var(--surface));
+  --subtle: color-mix(in oklab, var(--accent) 7%, var(--surface));
+  --border: color-mix(in oklab, var(--accent) 30%, var(--surface));
+  --head: color-mix(in oklab, var(--accent) 55%, black);
 }
 * {
   box-sizing: border-box;
@@ -19,7 +42,7 @@ header {
   display: flex;
   align-items: center;
   gap: 18px;
-  background: #123e37;
+  background: var(--head);
   color: white;
   padding: 14px max(4vw, calc((100vw - 1360px) / 2));
   min-height: 68px;
@@ -35,8 +58,8 @@ header {
 .mark {
   display: grid;
   place-items: center;
-  background: #c8f2cf;
-  color: #15493e;
+  background: color-mix(in oklab, var(--accent) 25%, white);
+  color: var(--head);
   width: 34px;
   height: 34px;
   border-radius: 9px;
@@ -44,15 +67,15 @@ header {
 }
 .brand-sub {
   font-size: 14px;
-  color: #c3dad2;
-  border-left: 1px solid #64837a;
+  color: #ffffffb0;
+  border-left: 1px solid #ffffff50;
   padding-left: 18px;
 }
 .account {
   margin-left: auto;
-  background: #245248;
+  background: #ffffff1f;
   color: white;
-  border-color: #5b786f;
+  border-color: #ffffff55;
 }
 main {
   max-width: 1440px;
@@ -79,7 +102,7 @@ footer {
   font-size: 12px;
   letter-spacing: 0.13em;
   font-weight: 700;
-  color: #496b5f;
+  color: var(--muted);
   margin: 0 0 5px;
 }
 h1,
@@ -102,7 +125,7 @@ h3 {
 }
 .tabs {
   border: 1px solid var(--line);
-  background: #e8eeea;
+  background: var(--subtle);
   border-radius: 10px;
   padding: 3px;
   gap: 2px;
@@ -112,8 +135,8 @@ h3 {
   background: none;
 }
 .tabs [aria-pressed="true"] {
-  background: white;
-  box-shadow: 0 1px 3px #0002;
+  background: var(--surface);
+  box-shadow: 0 1px 3px #0003;
 }
 button,
 input,
@@ -122,9 +145,9 @@ textarea {
   font: inherit;
 }
 button {
-  border: 1px solid #c6d5cf;
-  background: white;
-  color: var(--green);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--ink);
   border-radius: 7px;
   cursor: pointer;
   padding: 8px 13px;
@@ -132,7 +155,7 @@ button {
   font-weight: 600;
 }
 button:hover {
-  background: #e7f3ec;
+  background: var(--soft);
 }
 button:disabled {
   opacity: 0.55;
@@ -142,12 +165,12 @@ button:focus-visible,
 input:focus-visible,
 select:focus-visible,
 summary:focus-visible {
-  outline: 3px solid #4c9c8b;
+  outline: 3px solid color-mix(in oklab, var(--ink) 70%, transparent);
   outline-offset: 2px;
 }
 b#entryCount {
   padding: 1px 5px;
-  background: #d8e6dc;
+  background: var(--soft);
   border-radius: 5px;
 }
 #workspace {
@@ -160,8 +183,8 @@ b#entryCount {
 dialog {
   border: 1px solid var(--line);
   border-radius: 15px;
-  background: white;
-  box-shadow: 0 3px 12px #173b2c07;
+  background: var(--surface);
+  box-shadow: 0 3px 12px #0000000a;
 }
 .month {
   overflow: hidden;
@@ -180,7 +203,7 @@ dialog {
   grid-template-columns: repeat(7, minmax(0, 1fr));
 }
 .weekdays {
-  background: #f5f8f6;
+  background: var(--subtle);
   color: var(--muted);
   font-size: 0.85rem;
   border-block: 1px solid var(--line);
@@ -190,10 +213,10 @@ dialog {
   text-align: center;
 }
 .day {
-  background: white;
+  background: var(--surface);
   border: 0;
-  border-right: 1px solid #e2e9e5;
-  border-bottom: 1px solid #e2e9e5;
+  border-right: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
   border-radius: 0;
   padding: 9px;
   min-height: 78px;
@@ -201,23 +224,24 @@ dialog {
   flex-direction: column;
   align-items: flex-start;
   gap: 4px;
-  color: #354d43;
+  color: var(--text);
   overflow: hidden;
 }
 .day:nth-child(7n) {
   border-right: 0;
 }
 .outside {
-  background: #f7f9f8;
-  color: #82928a;
+  background: var(--subtle);
+  color: var(--muted);
+  opacity: 0.8;
 }
 .day[aria-pressed="true"] {
-  background: #e3f2e8;
-  box-shadow: inset 0 0 0 2px #45846c;
+  background: var(--soft);
+  box-shadow: inset 0 0 0 2px var(--ink);
 }
 .day.today .num {
-  background: #175847;
-  color: white;
+  background: var(--accent);
+  color: var(--on-accent);
   border-radius: 5px;
   padding: 0 5px;
 }
@@ -227,10 +251,10 @@ dialog {
   text-overflow: ellipsis;
   white-space: nowrap;
   max-width: 100%;
-  color: #53695f;
+  color: var(--muted);
 }
 .logtag {
-  color: #165c48;
+  color: var(--ink);
   font-weight: bold;
 }
 footer,
@@ -239,7 +263,7 @@ footer,
   padding: 14px 22px;
 }
 footer {
-  background: #f7faf8;
+  background: var(--subtle);
   font-size: 0.83rem;
   color: var(--muted);
   border-bottom: 1px solid var(--line);
@@ -274,15 +298,15 @@ select,
 textarea {
   width: 100%;
   padding: 9px 10px;
-  border: 1px solid #bdcdc5;
+  border: 1px solid var(--border);
   border-radius: 6px;
-  color: #233b32;
-  background: white;
+  color: var(--text);
+  background: var(--surface);
   min-height: 41px;
 }
 select {
   appearance: none;
-  background: white linear-gradient(45deg, transparent 50%, #547164 50%)
+  background: var(--surface) linear-gradient(45deg, transparent 50%, var(--muted) 50%)
     calc(100% - 15px) center/5px 5px no-repeat;
   padding-right: 28px;
 }
@@ -292,7 +316,7 @@ details {
   margin-top: 18px;
 }
 .faculty {
-  background: #edf6ef;
+  background: var(--soft);
   padding: 14px;
   border-radius: 9px;
 }
@@ -313,17 +337,17 @@ details {
 }
 .chips button[aria-pressed="true"],
 .primary {
-  background: var(--green);
-  color: white;
+  background: var(--accent);
+  color: var(--on-accent);
 }
 .primary:hover {
-  background: #103f36;
+  background: var(--head);
 }
 .picked {
   align-items: center;
   margin: 8px 0 0;
   padding: 8px;
-  background: #f2f6f4;
+  background: var(--subtle);
   border-radius: 6px;
   font-size: 0.88rem;
 }
@@ -346,7 +370,7 @@ details {
 }
 .record {
   padding: 11px;
-  background: #f7faf8;
+  background: var(--subtle);
 }
 .record small {
   display: block;
@@ -382,7 +406,7 @@ dialog {
   overflow: auto;
 }
 dialog::backdrop {
-  background: #102d2680;
+  background: #00000080;
 }
 dialog form {
   padding: 16px 0;
@@ -477,7 +501,7 @@ dd {
   display: flex;
   gap: 10px;
   align-items: center;
-  background: #edf5ee;
+  background: var(--soft);
   padding: 10px;
   border-radius: 7px;
 }
@@ -485,4 +509,74 @@ dd {
   width: 20px;
   min-height: 20px;
   flex: none;
+}
+
+header {
+  flex-wrap: wrap;
+}
+.greeting {
+  order: 3;
+  flex-basis: 100%;
+  margin: -4px 0 0;
+  font-size: 0.92rem;
+  color: #ffffffd0;
+}
+.greeting b {
+  color: white;
+}
+#splash {
+  width: min(420px, 92vw);
+}
+#splash::backdrop {
+  background: var(--head);
+}
+#splash .mark {
+  width: 52px;
+  height: 52px;
+  font-size: 40px;
+  margin-bottom: 14px;
+}
+#splash form {
+  border: 0;
+  padding-bottom: 0;
+}
+#splash form button,
+#splashSkip {
+  width: 100%;
+}
+#splashSkip {
+  margin-top: 10px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-weight: 400;
+}
+#splashMsg {
+  color: var(--muted);
+  font-size: 0.87rem;
+}
+#splashMsg:not(:empty) {
+  margin-top: 12px;
+}
+.accentRow {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+input[type="color"] {
+  padding: 3px;
+  width: 64px;
+  flex: none;
+  cursor: pointer;
+}
+.swatch {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid var(--surface);
+  box-shadow: 0 0 0 1px var(--border);
+}
+.swatch[aria-pressed="true"] {
+  box-shadow: 0 0 0 2px var(--ink);
 }

@@ -60,6 +60,8 @@ class CalendarFlow(unittest.TestCase):
             page.route("**/*", fixture)
             page.clock.set_fixed_time(datetime(2026, 12, 2, 19, tzinfo=timezone.utc))
             page.goto(f"http://127.0.0.1:{server.server_port}")
+            expect(page.locator("#splash")).to_be_visible()
+            page.locator("#splashSkip").click()
             page.get_by_role("button", name="Tue, December 1, 2026").click()
             page.get_by_role("button", name="Vaginal delivery", exact=True).click()
             page.locator("#time").fill("12:00")

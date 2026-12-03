@@ -216,3 +216,40 @@ export function deliveryCoverage({
         r.assignment,
     }));
 }
+// "GARCIA" / "JOHNSON, K" / "SMITH-JONES" -> "Garcia" / "Johnson" / "Smith-Jones"
+export const surname = (amionName) =>
+  String(amionName || "")
+    .split(",")[0]
+    .trim()
+    .toLowerCase()
+    .replace(/(^|[-\s'])(\p{L})/gu, (_, sep, c) => sep + c.toUpperCase());
+export const partOfDay = (time) =>
+  time < "12:00" ? "morning" : time < "17:00" ? "afternoon" : "evening";
+// A fresh compliment each load: word lists x random numbers, so it never runs out.
+export function nicety(weather, rand = Math.random) {
+  const pick = (a) => a[Math.floor(rand() * a.length)];
+  const n = (lo, hi) => lo + Math.floor(rand() * (hi - lo + 1));
+  const adj = [
+    "impeccable", "legendary", "textbook", "chef's-kiss good", "radiant",
+    "five-star", "frankly inspiring", "suspiciously excellent", "board-ready",
+    "unreasonably good", "museum quality", "certified fresh",
+  ];
+  const lines = [
+    () =>
+      `Your ${pick(["charting", "bedside manner", "clinical reasoning", "differential", "handoff game", "suture work", "coffee order", "intuition", "time management", "stethoscope placement"])} is ${pick(adj)} today.`,
+    () =>
+      `Studies show you are ${n(2, 999)}% more ${pick(["brilliant", "unflappable", "delightful", "well-rested-looking", "calm under pressure", "on top of it"])} than yesterday.`,
+    () =>
+      `May your ${pick(["deliveries", "rounds", "sign-outs", "labs", "notes", "consults"])} be ${pick(["swift", "smooth", "uneventful", "on time"])} and your pages be few.`,
+    () =>
+      `${pick(["The night nurse", "Someone in L&D", "Your future self", "The coffee machine", "A grateful patient", "The scrub machine"])} ${pick(["thinks", "says", "heard"])} you're ${pick(adj)}.`,
+    () =>
+      `Today's forecast: ${n(60, 100)}% chance of ${pick(["great catches", "smooth deliveries", "an on-time sign-out", "a hot lunch", "well-earned gratitude", "zero pages before noon"])}.`,
+  ];
+  if (weather)
+    lines.push(
+      () =>
+        `It's ${weather.desc.toLowerCase()} and ${weather.tempF}°F in Tulsa${pick([" — perfect charting weather.", ", but you'll outshine it.", ". Bring that energy inside.", ". Either way, you've got this.", ". Good day to be indoors delivering babies."])}`,
+    );
+  return pick(lines)();
+}

@@ -13,7 +13,8 @@
         <span class="mark" aria-hidden="true">▦</span> Evalendar
       </div>
       <span class="brand-sub">Residency procedure log</span
-      ><button id="account" class="account">Connect accounts</button>
+      ><button id="account" class="account">Settings</button>
+      <p id="greeting" class="greeting" aria-live="polite" hidden></p>
     </header>
     <main>
       <div class="titlebar">
@@ -118,8 +119,8 @@
     </main>
     <dialog id="setup">
       <div class="dialogHead">
-        <h2>Connections</h2>
-        <button class="close" aria-label="Close connections">×</button>
+        <h2>Settings</h2>
+        <button class="close" aria-label="Close settings">×</button>
       </div>
       <form id="scheduleForm">
         <h3>Amion schedule</h3>
@@ -150,6 +151,47 @@
       </form>
       <button id="signout" hidden>Sign out</button>
       <p id="accountMsg" role="status"></p>
+      <form id="lookForm">
+        <h3>Appearance</h3>
+        <label
+          >Theme<select id="theme">
+            <option value="auto">Match this device</option>
+            <option value="light">Light</option>
+            <option value="dark">Dark</option>
+          </select></label
+        ><label for="accent">Accent color</label>
+        <div class="accentRow">
+          <input id="accent" type="color" /><span id="swatches" class="chips"></span>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="splash">
+      <span class="mark" aria-hidden="true">▦</span>
+      <h2>Welcome to Evalendar</h2>
+      <p class="empty">
+        Sign in with your E*Value account. Evalendar fills in your supervising
+        physician from Amion and logs the case for you.
+      </p>
+      <form id="splashLogin">
+        <label
+          >E*Value username<input
+            id="splashUser"
+            autocomplete="username"
+            required /></label
+        ><label
+          >Password<input
+            id="splashPass"
+            type="password"
+            autocomplete="current-password"
+            required /></label
+        ><button class="primary" id="splashGo">Sign in</button>
+      </form>
+      <form id="splashNameForm" hidden>
+        <label>Your name on Amion<select id="splashName" required></select></label>
+        <button class="primary">Get started</button>
+      </form>
+      <p id="splashMsg" role="status"></p>
+      <button id="splashSkip" type="button">Continue without signing in</button>
     </dialog>
     <dialog id="confirm">
       <div class="dialogHead">

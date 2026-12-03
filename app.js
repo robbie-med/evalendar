@@ -10,6 +10,9 @@ import {
   deliveryCoverage,
   parseFacultyGrid,
   payload,
+  surname,
+  partOfDay,
+  nicety,
 } from "./model.js";
 const $ = (id) => document.getElementById(id);
 const HOSTED = false;
@@ -58,6 +61,48 @@ const defs = {
   genderID: ["Gender", "genders", ""],
   supervisorRoleID: ["Supervision", "supervisorRoles", "14"],
 };
+const look = () => ({ theme: "auto", accent: "#15594d", ...read("look", {}) });
+const darkDevice = matchMedia("(prefers-color-scheme: dark)");
+function applyLook() {
+  const { theme, accent } = look(),
+    root = document.documentElement;
+  root.dataset.theme =
+    theme === "auto" ? (darkDevice.matches ? "dark" : "light") : theme;
+  root.style.setProperty("--accent", accent);
+  // Dark text on light accents so buttons stay readable.
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(accent.slice(i, i + 2), 16));
+  root.style.setProperty(
+    "--on-accent",
+    0.299 * r + 0.587 * g + 0.114 * b > 165 ? "#111" : "white",
+  );
+  document.querySelector('meta[name="theme-color"]').content = accent;
+  $("theme").value = theme;
+  $("accent").value = accent;
+  for (const sw of $("swatches").children)
+    sw.setAttribute("aria-pressed", sw.dataset.color === accent);
+}
+const setLook = (k, v) => {
+  put("look", { ...look(), [k]: v });
+  applyLook();
+};
+for (const [name, color] of [
+  ["Evergreen", "#15594d"],
+  ["Ocean", "#1d5fa8"],
+  ["Plum", "#6b3fa0"],
+  ["Rose", "#b23a63"],
+  ["Ember", "#c0571b"],
+  ["Slate", "#475569"],
+]) {
+  const sw = btn("", () => setLook("accent", color), "swatch");
+  sw.dataset.color = color;
+  sw.style.background = color;
+  sw.setAttribute("aria-label", name);
+  $("swatches").append(sw);
+}
+$("theme").onchange = () => setLook("theme", $("theme").value);
+$("accent").oninput = () => setLook("accent", $("accent").value);
+darkDevice.onchange = applyLook;
+applyLook();
 let catalog = await (await fetch("catalog.json")).json();
 let day = centralNow().day,
   month = day.slice(0, 7),
@@ -884,9 +929,8 @@ $("back").onclick = () => $("confirm").close();
 document
   .querySelectorAll(".close")
   .forEach((b) => (b.onclick = () => b.closest("dialog").close()));
-async function loadNames() {
-  const sel = $("resident"),
-    saved = preferences().resident || "",
+async function loadNames(sel = $("resident")) {
+  const saved = preferences().resident || "",
     code = HOSTED ? "" : sessionStorage.getItem("amionCode") || "";
   const fill = (names, hint) => {
     if (saved && !names.includes(saved)) names = [saved, ...names];
@@ -896,7 +940,10 @@ async function loadNames() {
     );
     sel.value = saved;
   };
-  fill([], HOSTED && !sess() ? "Sign in below to load names" : "Loading names…");
+  fill(
+    [],
+    HOSTED && !sess() ? "Sign in below to load names" : "Loading names…",
+  );
   if (HOSTED && !sess()) return;
   try {
     const { names } = await api(
@@ -914,6 +961,7 @@ function openSetup(msg = "") {
   if (!HOSTED) $("amionCode").value = sessionStorage.getItem("amionCode") || "";
   $("accountMsg").textContent = msg;
   $("signout").hidden = !sess();
+  $("loginForm").hidden = !!sess();
   $("setup").showModal();
 }
 $("account").onclick = () => openSetup();
@@ -927,58 +975,62 @@ $("scheduleForm").onsubmit = (e) => {
     return;
   }
   pref("nightLabel", label);
+  greet();
   if (!HOSTED) sessionStorage.setItem("amionCode", $("amionCode").value.trim());
   $("setup").close();
   void schedule(true);
 };
+async function signIn(username, password) {
+  const result = await api(EV, "/login", {
+    body: {
+      username: username.trim(),
+      password,
+    },
+  });
+  const data = await api(EV, "/lookups", { token: result.session });
+  if (
+    ![
+      "procedures",
+      "activities",
+      "procedureRoles",
+      "sites",
+      "settings",
+      "ages",
+      "genders",
+      "supervisorRoles",
+    ].every((k) => Array.isArray(data[k]) && data[k].length)
+  )
+    throw Error(
+      "E*Value returned an incomplete catalog. Try signing in again.",
+    );
+  const priorOwner = owner(),
+    id = String(result.userID);
+  if (priorOwner === "device") {
+    for (const r of records()) {
+      r.owner = id;
+      persist(r);
+    }
+    put("prefs." + id, { ...preferences(), ...read("prefs." + id, {}) });
+  }
+  sessionStorage.setItem(
+    "evalendar.session",
+    JSON.stringify({ session: result.session, userID: id }),
+  );
+  catalog = data;
+  sessionStorage.setItem("evalendar.catalog", JSON.stringify(data));
+  if (priorOwner === "device") d.owner = id;
+  else if (priorOwner !== id) d = blank(day);
+  renderEditor();
+  drawCalendar();
+  void schedule(true);
+  greet();
+}
 $("loginForm").onsubmit = async (e) => {
   e.preventDefault();
   $("login").disabled = true;
   $("accountMsg").textContent = "Connecting to E*Value…";
   try {
-    const result = await api(EV, "/login", {
-      body: {
-        username: $("username").value.trim(),
-        password: $("password").value,
-      },
-    });
-    const data = await api(EV, "/lookups", { token: result.session });
-    if (
-      ![
-        "procedures",
-        "activities",
-        "procedureRoles",
-        "sites",
-        "settings",
-        "ages",
-        "genders",
-        "supervisorRoles",
-      ].every((k) => Array.isArray(data[k]) && data[k].length)
-    )
-      throw Error(
-        "E*Value returned an incomplete catalog. Try signing in again.",
-      );
-    const priorOwner = owner(),
-      id = String(result.userID);
-    if (priorOwner === "device") {
-      for (const r of records()) {
-        r.owner = id;
-        persist(r);
-      }
-      put("prefs." + id, { ...preferences(), ...read("prefs." + id, {}) });
-    }
-    sessionStorage.setItem(
-      "evalendar.session",
-      JSON.stringify({ session: result.session, userID: id }),
-    );
-    catalog = data;
-    sessionStorage.setItem("evalendar.catalog", JSON.stringify(data));
-    if (priorOwner === "device") d.owner = id;
-    else if (priorOwner !== id) d = blank(day);
-    $("account").textContent = "Connections";
-    renderEditor();
-    drawCalendar();
-    void schedule(true);
+    await signIn($("username").value, $("password").value);
     if (!HOSTED || preferences().resident) $("setup").close();
     else {
       $("accountMsg").textContent =
@@ -993,6 +1045,57 @@ $("loginForm").onsubmit = async (e) => {
     $("login").disabled = false;
   }
 };
+$("splashLogin").onsubmit = async (e) => {
+  e.preventDefault();
+  $("splashGo").disabled = true;
+  $("splashMsg").textContent = "Connecting to E*Value…";
+  try {
+    await signIn($("splashUser").value, $("splashPass").value);
+    $("splashMsg").textContent = "";
+    if (preferences().resident) $("splash").close();
+    else {
+      $("splashLogin").hidden = true;
+      $("splashNameForm").hidden = false;
+      $("splashSkip").hidden = true;
+      $("splashMsg").textContent = "Signed in. Which one is you?";
+      void loadNames($("splashName"));
+    }
+  } catch (e) {
+    $("splashMsg").textContent = "Sign-in failed. " + e.message;
+  } finally {
+    $("splashPass").value = "";
+    $("splashGo").disabled = false;
+  }
+};
+$("splashNameForm").onsubmit = (e) => {
+  e.preventDefault();
+  pref("resident", $("splashName").value);
+  $("splash").close();
+  greet();
+  void schedule(true);
+};
+$("splashSkip").onclick = () => $("splash").close();
+$("lookForm").onsubmit = (e) => e.preventDefault();
+$("splash").onclose = () => sessionStorage.setItem("evalendar.splashSeen", "1");
+let weather;
+async function greet() {
+  const name = surname(preferences().resident);
+  $("greeting").hidden = !name;
+  if (!name) return;
+  weather ??= fetch("https://wttr.in/Tulsa?format=j1", {
+    signal: AbortSignal.timeout(3000),
+    referrerPolicy: "no-referrer",
+  })
+    .then((r) => r.json())
+    .then((w) => ({
+      desc: w.current_condition[0].weatherDesc[0].value,
+      tempF: w.current_condition[0].temp_F,
+    }))
+    .catch(() => null);
+  const w = await weather,
+    hello = node("b", `Good ${partOfDay(centralNow().time)}, Dr. ${name}!`);
+  $("greeting").replaceChildren(hello, " " + nicety(w));
+}
 $("signout").onclick = () => {
   sessionStorage.removeItem("evalendar.session");
   sessionStorage.removeItem("evalendar.catalog");
@@ -1002,8 +1105,10 @@ $("signout").onclick = () => {
 window.addEventListener("storage", () => drawCalendar());
 if (sess() && sessionStorage.getItem("evalendar.catalog"))
   catalog = JSON.parse(sessionStorage.getItem("evalendar.catalog"));
-$("account").textContent = sess() ? "Connections" : "Connect accounts";
 d = blank(day);
 renderEditor();
 drawCalendar();
 void schedule(true);
+greet();
+if (!sess() && !sessionStorage.getItem("evalendar.splashSeen"))
+  $("splash").showModal();
