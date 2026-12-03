@@ -1,6 +1,7 @@
 name = "evalendar"
 main = "worker.js"
 compatibility_date = "2026-01-01"
+compatibility_flags = ["fetch_redirect_error"]
 routes = [{ pattern = "evalendar.robbiemed.org", custom_domain = true }]
 
 [assets]

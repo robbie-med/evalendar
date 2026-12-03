@@ -220,7 +220,8 @@ export async function onRequest({ request, env }) {
         e,
       })),
     });
-  } catch {
+  } catch (e) {
+    console.error(path, e?.message || e);
     return fail("The service could not confirm this request.", 502);
   }
 }
