@@ -149,18 +149,19 @@ function addProcedure(p) {
 function renderProcedures() {
   $("quick").replaceChildren();
   $("chosen").replaceChildren();
+  // E*Value sometimes appends " ***" to procedure names; compare without it.
+  const bare = (name) => name.replace(/\s*\*+$/, "");
   const quick = [
-    ["Vaginal delivery", "Vaginal Delivery ***"],
-    ["C-section", "Caesarean Section ***"],
+    ["Vaginal delivery", "Vaginal Delivery"],
+    ["C-section", "Caesarean Section"],
     ["Perineal repair", "Perineal Laceration Repair 1st/ 2nd degree"],
   ];
   for (const id of preferences().recentProcedures || []) {
-    const name = lookup("procedures", id);
-    if (name && !quick.some((q) => q[1] === name))
-      quick.push([name.replace(/\s*\*+$/, ""), name]);
+    const name = bare(lookup("procedures", id));
+    if (name && !quick.some((q) => q[1] === name)) quick.push([name, name]);
   }
   for (const [label, name] of quick) {
-    const p = catalog.procedures.find((r) => r.name === name);
+    const p = catalog.procedures.find((r) => bare(r.name) === name);
     if (!p) continue;
     const b = btn(label, () => addProcedure(p));
     b.setAttribute(
