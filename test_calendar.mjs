@@ -90,3 +90,15 @@ test("a non-delivery follows its own rotation", () => {
     ["B"],
   );
 });
+
+test("Amion's OB HOSP shift is the OB night cover, including the next morning", () => {
+  const hosp = normalizeShifts([
+    { date: "2026-12-01", name: "Night Doc", assignment: "OB HOSP", s: "17:30", e: "12:00" },
+    { date: "2026-12-01", name: "Resident", assignment: "OB1-N", s: "18:00", e: "06:00" },
+  ]);
+  for (const [day, time] of [["2026-12-01", "17:10"], ["2026-12-01", "23:00"], ["2026-12-02", "09:00"]])
+    assert.deepEqual(
+      deliveryCoverage({ rows: hosp, day, time }).map((r) => r.name),
+      ["Night Doc"],
+    );
+});

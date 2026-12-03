@@ -51,7 +51,7 @@ export function service(label) {
   const s = key(label);
   if (/^(fmisi*|fmis[123]|callfmis|fmis[mtwrf])$/.test(s)) return "fmis";
   if (
-    /^(ob|ob1[dn]|obpgy[123]+|laboranddelivery|obstetrics|ld|obattending|obfaculty|obcall)$/.test(
+    /^(ob|obhosp|ob1[dn]|obpgy[123]+|laboranddelivery|obstetrics|ld|obattending|obfaculty|obcall)$/.test(
       s,
     )
   )
@@ -178,7 +178,7 @@ export function deliveryCoverage({
     if (isDay) return ["fmis", "fmisattending", "fmisfaculty"].includes(n);
     return (
       (nightLabel && n === key(nightLabel)) ||
-      /^(obnight(cover(age)?|call|faculty|attending)?|obfaculty(night|noc)|obattending(night|noc)|obnoc(cover|attending|faculty)?)$/.test(
+      /^(obhosp(ital)?|obnight(cover(age)?|call|faculty|attending)?|obfaculty(night|noc)|obattending(night|noc)|obnoc(cover|attending|faculty)?)$/.test(
         n,
       )
     );
