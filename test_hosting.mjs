@@ -80,3 +80,63 @@ test("hosted API requires an E*Value sign-in and proxies the program's Amion dat
     401,
   );
 });
+
+test("remember-me cookie restores sign-in and name, and logout clears it", async (t) => {
+  const env = {
+    AMION_PROGRAM_KEY: "fixture-program",
+    SESSION_KEY: randomBytes(32).toString("base64"),
+  };
+  const logins = [];
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    const body = JSON.parse(options.body);
+    logins.push(body);
+    return body.password === "right"
+      ? Response.json({ ok: true, session: "upstream-" + logins.length, userID: "7" })
+      : Response.json({ ok: false }, { status: 401 });
+  });
+  const call = (path, { body, cookie, session } = {}) =>
+    onRequest({
+      env,
+      request: new Request("https://example.test/api/" + path, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(cookie && { Cookie: "other=1; " + cookie }),
+          ...(session && { "X-Session": session }),
+        },
+        body: JSON.stringify(body || {}),
+      }),
+    });
+  const cookieOf = (res) => res.headers.get("Set-Cookie").split(";")[0];
+  const login = await call("ev/login", { body: { username: " r@x.test ", password: "right" } });
+  const setCookie = login.headers.get("Set-Cookie");
+  assert.match(setCookie, /HttpOnly/);
+  assert.match(setCookie, /Secure/);
+  assert.match(setCookie, /SameSite=Strict/);
+  assert.match(setCookie, /Max-Age=34560000/);
+  assert.ok(!setCookie.includes("right"), "password must not be readable in the cookie");
+  let cookie = cookieOf(login);
+  // The remember token is not a session token.
+  assert.equal(
+    (await call("ev/lookups", { session: decodeURIComponent(cookie.split("=")[1]) })).status,
+    401,
+  );
+  const named = await call("ev/name", { body: { name: "RESIDENT" }, cookie });
+  assert.equal(named.status, 200);
+  cookie = cookieOf(named);
+  const resumed = await call("ev/resume", { cookie });
+  const data = await resumed.json();
+  assert.equal(resumed.status, 200);
+  assert.equal(data.userID, "7");
+  assert.equal(data.name, "RESIDENT");
+  assert.ok(data.session);
+  assert.deepEqual(logins.at(-1), { username: "r@x.test", password: "right" });
+  assert.equal((await call("ev/resume")).status, 401);
+  assert.equal((await call("ev/resume", { cookie: "ev_remember=garbage" })).status, 401);
+  const out = await call("ev/logout", { cookie });
+  assert.match(out.headers.get("Set-Cookie"), /ev_remember=; .*Max-Age=0/);
+  // A wrong password clears any remembered login.
+  const bad = await call("ev/login", { body: { username: "r", password: "wrong" } });
+  assert.equal(bad.status, 401);
+  assert.match(bad.headers.get("Set-Cookie"), /Max-Age=0/);
+});

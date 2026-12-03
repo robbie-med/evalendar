@@ -9,14 +9,25 @@ const hex = (bytes) =>
   ).join("");
 const b64 = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes)));
 const bytes = (str) => Uint8Array.from(atob(str), (c) => c.charCodeAt(0));
-const json = (data, status = 200) =>
+const json = (data, status = 200, cookie) =>
   Response.json(data, {
     status,
     headers: {
       "Cache-Control": "private, no-store",
       "X-Content-Type-Options": "nosniff",
+      ...(cookie && { "Set-Cookie": cookie }),
     },
   });
+// "Remember me": the E*Value login, AES-GCM encrypted with SESSION_KEY, in an
+// HttpOnly cookie the server sets. Safari's 7-day purge of script-written
+// storage does not touch it, and page scripts cannot read it.
+const REMEMBER_DAYS = 400;
+const rememberCookie = (token) =>
+  `ev_remember=${token ? encodeURIComponent(token) : ""}; Path=/api/ev; Max-Age=${token ? REMEMBER_DAYS * 86400 : 0}; HttpOnly; Secure; SameSite=Strict`;
+const readRemember = (request) =>
+  decodeURIComponent(
+    (request.headers.get("Cookie") || "").match(/(?:^|;\s*)ev_remember=([^;]+)/)?.[1] || "",
+  );
 const fail = (reason, status) => json({ ok: false, reason }, status);
 
 async function digest(secret, purpose, value) {
@@ -129,6 +140,35 @@ export async function onRequest({ request, env }) {
   )
     return fail("Origin denied.", 403);
   try {
+    const signIn = async (username, password, name) => {
+      const r = await upstream(EV + "/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username: username.trim(), password }),
+      });
+      const data = await r.json();
+      if (!r.ok || !data.ok || !data.session || !data.userID)
+        return json({ ok: false, reason: "Sign-in failed." }, 401, rememberCookie());
+      const remember = await issue(env.SESSION_KEY, {
+        u: username.trim(),
+        p: password,
+        n: name,
+        exp: Date.now() + REMEMBER_DAYS * 86400000,
+      });
+      return json(
+        {
+          ok: true,
+          userID: data.userID,
+          name,
+          session: await issue(env.SESSION_KEY, {
+            ev: data.session,
+            exp: Date.now() + 8 * 3600000,
+          }),
+        },
+        200,
+        rememberCookie(remember),
+      );
+    };
     if (path === "/api/ev/login" && method === "POST") {
       const { username, password } = await request.json();
       if (
@@ -137,28 +177,32 @@ export async function onRequest({ request, env }) {
         !password
       )
         return fail("Sign-in failed.", 401);
-      const r = await upstream(EV + "/login", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username: username.trim(), password }),
-      });
-      const data = await r.json();
-      if (!r.ok || !data.ok || !data.session || !data.userID)
-        return fail("Sign-in failed.", 401);
-      return json({
-        ok: true,
-        userID: data.userID,
-        session: await issue(env.SESSION_KEY, {
-          ev: data.session,
-          exp: Date.now() + 8 * 3600000,
-        }),
-      });
+      return signIn(username, password);
     }
+    if (path === "/api/ev/resume" && method === "POST") {
+      const saved = await unpack(env.SESSION_KEY, readRemember(request));
+      if (!saved?.u || !saved?.p)
+        return json({ ok: false, reason: "SIGNED_OUT" }, 401, rememberCookie());
+      return signIn(saved.u, saved.p, saved.n);
+    }
+    if (path === "/api/ev/name" && method === "POST") {
+      const saved = await unpack(env.SESSION_KEY, readRemember(request));
+      const { name } = await request.json();
+      if (!saved?.u || typeof name !== "string" || name.length > 100)
+        return fail("SIGNED_OUT", 401);
+      return json(
+        { ok: true },
+        200,
+        rememberCookie(await issue(env.SESSION_KEY, { ...saved, n: name })),
+      );
+    }
+    if (path === "/api/ev/logout" && method === "POST")
+      return json({ ok: true }, 200, rememberCookie());
     const s = await unpack(
       env.SESSION_KEY,
       request.headers.get("X-Session") || "",
     );
-    if (!s) return fail("SESSION_EXPIRED", 401);
+    if (!s?.ev) return fail("SESSION_EXPIRED", 401);
     const actions = {
       "/api/ev/lookups": "GET",
       "/api/ev/supervisors": "GET",

@@ -29,7 +29,7 @@ const records = () =>
     .filter((r) => r.owner === owner());
 const persist = (r) => put("record." + r.id, r);
 const sess = () =>
-  JSON.parse(sessionStorage.getItem("evalendar.session") || "null");
+  JSON.parse(localStorage.getItem("evalendar.session") || "null");
 const owner = () => String(sess()?.userID || "device");
 const preferences = () => read("prefs." + owner(), {});
 const pref = (k, v) => put("prefs." + owner(), { ...preferences(), [k]: v });
@@ -357,7 +357,7 @@ $("faculty").oninput = () => {
   if (sess() && d.faculty.trim().length >= 2)
     void searchFaculty(d.faculty, false);
 };
-async function api(base, path, { body, token } = {}) {
+async function api(base, path, { body, token, retried } = {}) {
   const headers = {};
   if (HOSTED && base === DH) token = sess()?.session;
   if (token) headers["X-Session"] = token;
@@ -369,8 +369,39 @@ async function api(base, path, { body, token } = {}) {
     signal: AbortSignal.timeout(45000),
   });
   const data = await res.json();
+  if (res.status === 401 && data.reason === "SESSION_EXPIRED" && !retried) {
+    // Expired session: sign back in from the remember-me cookie and retry once.
+    const r = await resumeSession();
+    if (r && String(r.userID) === String(sess()?.userID)) {
+      keepSession(r);
+      return api(base, path, { body, token: token && r.session, retried: true });
+    }
+  }
   if (!res.ok || !data.ok) throw Error(data.reason || "Request failed");
   return data;
+}
+// Also kept in the remember-me cookie so a Safari storage purge doesn't lose it.
+const setResident = (name) => {
+  pref("resident", name);
+  if (HOSTED)
+    fetch(EV + "/name", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name }),
+    }).catch(() => {});
+};
+const keepSession = (r) =>
+  localStorage.setItem(
+    "evalendar.session",
+    JSON.stringify({ session: r.session, userID: String(r.userID) }),
+  );
+let resuming;
+function resumeSession() {
+  if (!HOSTED) return Promise.resolve(null);
+  resuming ??= api(EV, "/resume", { body: {}, retried: true })
+    .catch(() => null)
+    .finally(() => setTimeout(() => (resuming = null)));
+  return resuming;
 }
 async function searchFaculty(name, auto) {
   const n = ++queryVersion;
@@ -967,7 +998,7 @@ function openSetup(msg = "") {
 $("account").onclick = () => openSetup();
 $("scheduleForm").onsubmit = (e) => {
   e.preventDefault();
-  pref("resident", $("resident").value);
+  setResident($("resident").value);
   const label = $("nightLabel").value.trim();
   if (["ob1n", "ob1d", "nc"].includes(key(label))) {
     $("accountMsg").textContent =
@@ -981,12 +1012,17 @@ $("scheduleForm").onsubmit = (e) => {
   void schedule(true);
 };
 async function signIn(username, password) {
-  const result = await api(EV, "/login", {
-    body: {
-      username: username.trim(),
-      password,
-    },
-  });
+  await adopt(
+    await api(EV, "/login", {
+      body: {
+        username: username.trim(),
+        password,
+      },
+      retried: true,
+    }),
+  );
+}
+async function adopt(result) {
   const data = await api(EV, "/lookups", { token: result.session });
   if (
     ![
@@ -1012,12 +1048,10 @@ async function signIn(username, password) {
     }
     put("prefs." + id, { ...preferences(), ...read("prefs." + id, {}) });
   }
-  sessionStorage.setItem(
-    "evalendar.session",
-    JSON.stringify({ session: result.session, userID: id }),
-  );
+  keepSession(result);
+  if (result.name && !preferences().resident) pref("resident", result.name);
   catalog = data;
-  sessionStorage.setItem("evalendar.catalog", JSON.stringify(data));
+  localStorage.setItem("evalendar.catalog", JSON.stringify(data));
   if (priorOwner === "device") d.owner = id;
   else if (priorOwner !== id) d = blank(day);
   renderEditor();
@@ -1069,7 +1103,7 @@ $("splashLogin").onsubmit = async (e) => {
 };
 $("splashNameForm").onsubmit = (e) => {
   e.preventDefault();
-  pref("resident", $("splashName").value);
+  setResident($("splashName").value);
   $("splash").close();
   greet();
   void schedule(true);
@@ -1096,19 +1130,40 @@ async function greet() {
     hello = node("b", `Good ${partOfDay(centralNow().time)}, Dr. ${name}!`);
   $("greeting").replaceChildren(hello, " " + nicety(w));
 }
-$("signout").onclick = () => {
-  sessionStorage.removeItem("evalendar.session");
-  sessionStorage.removeItem("evalendar.catalog");
+$("signout").onclick = async () => {
+  localStorage.removeItem("evalendar.session");
+  localStorage.removeItem("evalendar.catalog");
   sessionStorage.removeItem("amionCode");
+  if (HOSTED)
+    await fetch(EV + "/logout", { method: "POST" }).catch(() => {});
   location.reload();
 };
 window.addEventListener("storage", () => drawCalendar());
-if (sess() && sessionStorage.getItem("evalendar.catalog"))
-  catalog = JSON.parse(sessionStorage.getItem("evalendar.catalog"));
+if (sess() && localStorage.getItem("evalendar.catalog"))
+  catalog = JSON.parse(localStorage.getItem("evalendar.catalog"));
 d = blank(day);
 renderEditor();
 drawCalendar();
 void schedule(true);
 greet();
+// Safari may have purged local storage; the remember-me cookie restores sign-in.
+if (!sess() && HOSTED) {
+  $("notice").textContent = "Signing you back in…";
+  const r = await resumeSession();
+  if (r)
+    await adopt(r).catch((e) => {
+      console.error("Restoring sign-in failed:", e);
+      localStorage.removeItem("evalendar.session");
+    });
+  $("notice").textContent = "";
+}
 if (!sess() && !sessionStorage.getItem("evalendar.splashSeen"))
   $("splash").showModal();
+else if (sess() && !preferences().resident && HOSTED) {
+  $("splashLogin").hidden = true;
+  $("splashSkip").hidden = true;
+  $("splashNameForm").hidden = false;
+  $("splashMsg").textContent = "Welcome back. Which one is you?";
+  $("splash").showModal();
+  void loadNames($("splashName"));
+}
