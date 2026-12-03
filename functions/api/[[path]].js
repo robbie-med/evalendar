@@ -1,4 +1,4 @@
-import { key, parseFacultyRows } from "../../model.js";
+import { parseFacultyRows } from "../../model.js";
 
 const EV = "https://ev-api.robbiemed.org";
 const DH = "https://dh-api.robbiemed.org";
@@ -121,7 +121,7 @@ export async function onRequest({ request, env }) {
   const url = new URL(request.url),
     path = url.pathname,
     method = request.method;
-  if (!env.AMION_PROGRAM_KEY || !env.ROSTER_KEY || !env.RESIDENT_HASHES)
+  if (!env.AMION_PROGRAM_KEY || !env.SESSION_KEY)
     return fail("Hosting secrets are missing.", 503);
   if (
     request.headers.has("Origin") &&
@@ -129,7 +129,6 @@ export async function onRequest({ request, env }) {
   )
     return fail("Origin denied.", 403);
   try {
-    const allowed = JSON.parse(env.RESIDENT_HASHES);
     if (path === "/api/ev/login" && method === "POST") {
       const { username, password } = await request.json();
       if (
@@ -138,13 +137,6 @@ export async function onRequest({ request, env }) {
         !password
       )
         return fail("Sign-in failed.", 401);
-      const account = await digest(
-        env.ROSTER_KEY,
-        "login",
-        username.trim().toLowerCase(),
-      );
-      if (!allowed[account])
-        return fail("Sign-in failed or account is outside this program.", 403);
       const r = await upstream(EV + "/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -156,18 +148,17 @@ export async function onRequest({ request, env }) {
       return json({
         ok: true,
         userID: data.userID,
-        session: await issue(env.ROSTER_KEY, {
-          account,
+        session: await issue(env.SESSION_KEY, {
           ev: data.session,
           exp: Date.now() + 8 * 3600000,
         }),
       });
     }
     const s = await unpack(
-      env.ROSTER_KEY,
+      env.SESSION_KEY,
       request.headers.get("X-Session") || "",
     );
-    if (!s || !allowed[s.account]) return fail("SESSION_EXPIRED", 401);
+    if (!s) return fail("SESSION_EXPIRED", 401);
     const actions = {
       "/api/ev/lookups": "GET",
       "/api/ev/supervisors": "GET",
@@ -199,23 +190,16 @@ export async function onRequest({ request, env }) {
         ok: true,
         blocks: await faculty(month, env.AMION_PROGRAM_KEY),
       });
-    if (!personal && path !== "/api/dh/amion")
+    if (!["/api/dh/amion", "/api/dh/amion/names", "/api/dh/amion/me"].includes(path))
       return fail("Unknown route.", 404);
     const query = new URLSearchParams({ m: month, lo: env.AMION_PROGRAM_KEY });
     if (personal) {
       const { name } = await request.json();
       if (typeof name !== "string" || !name.trim())
-        return fail("Use your assigned Amion name.", 403);
-      if (
-        (await digest(env.ROSTER_KEY, "amion", key(name))) !==
-        allowed[s.account]
-      )
-        return fail("Use your assigned Amion name.", 403);
+        return fail("Choose your Amion name.", 400);
       query.set("name", name);
     }
-    const res = await upstream(
-      DH + (personal ? "/amion/me?" : "/amion?") + query,
-    );
+    const res = await upstream(DH + path.slice(7) + "?" + query);
     if (!res.ok) throw Error();
     const data = await res.json();
     if (!data.ok) throw Error();
@@ -224,45 +208,17 @@ export async function onRequest({ request, env }) {
         ok: true,
         rotations: data.rotations.map(({ date, name }) => ({ date, name })),
       });
-    const visible = new Map();
-    for (const r of data.rows) {
-      if (visible.has(r.name)) continue;
-      visible.set(
-        r.name,
-        (await digest(env.ROSTER_KEY, "amion", key(r.name))) ===
-          allowed[s.account],
-      );
-    }
-    const labels = new Set([
-      "fmis",
-      "fmisattending",
-      "fmisfaculty",
-      "obnight",
-      "obnightcover",
-      "obnightcoverage",
-      "obnightattending",
-      "obnightfaculty",
-      "obnightcall",
-      "obnoc",
-      "obnoccover",
-    ]);
-    if (env.OB_NIGHT_ASSIGNMENT) labels.add(key(env.OB_NIGHT_ASSIGNMENT));
+    if (path.endsWith("/names"))
+      return json({ ok: true, names: data.names.filter((n) => typeof n === "string") });
     return json({
       ok: true,
-      rows: data.rows
-        .filter(
-          (r) =>
-            visible.get(r.name) ||
-            labels.has(key(r.assignment)) ||
-            /attending|preceptor|faculty/.test(key(r.assignment)),
-        )
-        .map(({ name, date, assignment, s, e }) => ({
-          name,
-          date,
-          assignment,
-          s,
-          e,
-        })),
+      rows: data.rows.map(({ name, date, assignment, s, e }) => ({
+        name,
+        date,
+        assignment,
+        s,
+        e,
+      })),
     });
   } catch {
     return fail("The service could not confirm this request.", 502);

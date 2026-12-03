@@ -872,8 +872,32 @@ $("back").onclick = () => $("confirm").close();
 document
   .querySelectorAll(".close")
   .forEach((b) => (b.onclick = () => b.closest("dialog").close()));
+async function loadNames() {
+  const sel = $("resident"),
+    saved = preferences().resident || "",
+    code = HOSTED ? "" : sessionStorage.getItem("amionCode") || "";
+  const fill = (names, hint) => {
+    if (saved && !names.includes(saved)) names = [saved, ...names];
+    sel.replaceChildren(
+      new Option(hint, ""),
+      ...names.map((n) => new Option(n, n)),
+    );
+    sel.value = saved;
+  };
+  fill([], HOSTED && !sess() ? "Sign in below to load names" : "Loading names…");
+  if (HOSTED && !sess()) return;
+  try {
+    const { names } = await api(
+      DH,
+      "/amion/names?m=" + month + (code ? "&lo=" + encodeURIComponent(code) : ""),
+    );
+    fill(names, "Pick your name");
+  } catch {
+    fill([], "Names unavailable — try again");
+  }
+}
 function openSetup(msg = "") {
-  $("resident").value = preferences().resident || "";
+  void loadNames();
   $("nightLabel").value = preferences().nightLabel || "";
   if (!HOSTED) $("amionCode").value = sessionStorage.getItem("amionCode") || "";
   $("accountMsg").textContent = msg;
@@ -883,7 +907,7 @@ function openSetup(msg = "") {
 $("account").onclick = () => openSetup();
 $("scheduleForm").onsubmit = (e) => {
   e.preventDefault();
-  pref("resident", $("resident").value.trim());
+  pref("resident", $("resident").value);
   const label = $("nightLabel").value.trim();
   if (["ob1n", "ob1d", "nc"].includes(key(label))) {
     $("accountMsg").textContent =
@@ -939,11 +963,17 @@ $("loginForm").onsubmit = async (e) => {
     sessionStorage.setItem("evalendar.catalog", JSON.stringify(data));
     if (priorOwner === "device") d.owner = id;
     else if (priorOwner !== id) d = blank(day);
-    $("setup").close();
     $("account").textContent = "Connections";
     renderEditor();
     drawCalendar();
     void schedule(true);
+    if (!HOSTED || preferences().resident) $("setup").close();
+    else {
+      $("accountMsg").textContent =
+        "Signed in. Pick your name above, then press Use my schedule.";
+      $("signout").hidden = false;
+      void loadNames();
+    }
   } catch (e) {
     $("accountMsg").textContent = "Sign-in failed. " + e.message;
   } finally {
