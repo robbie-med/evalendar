@@ -147,6 +147,13 @@ function addProcedure(p) {
   suggest();
 }
 function renderProcedures() {
+  $("procPick").replaceChildren(
+    new Option("Or pick from all procedures…", ""),
+    ...catalog.procedures
+      .filter((p) => !d.procedures.some((x) => x.id === p.id))
+      .map((p) => new Option(p.name, p.id))
+      .sort((a, b) => a.text.localeCompare(b.text)),
+  );
   $("quick").replaceChildren();
   $("chosen").replaceChildren();
   // E*Value sometimes appends " ***" to procedure names; compare without it.
@@ -190,6 +197,10 @@ function renderProcedures() {
     $("chosen").append(box);
   }
 }
+$("procPick").onchange = () => {
+  const p = catalog.procedures.find((r) => String(r.id) === $("procPick").value);
+  if (p) addProcedure(p);
+};
 $("procSearch").oninput = () => {
   const q = key($("procSearch").value);
   $("procResults").replaceChildren();
