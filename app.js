@@ -19,17 +19,27 @@ const HOSTED = false;
 const EV = HOSTED ? "/api/ev" : "https://ev-api.robbiemed.org";
 const DH = HOSTED ? "/api/dh" : "https://dh-api.robbiemed.org";
 $("amionCode").closest("label").hidden = HOSTED;
-const read = (k, f) =>
-  JSON.parse(localStorage.getItem("evalendar." + k) || "null") ?? f;
+// One corrupt stored value must not take the whole page down.
+const parse = (s) => {
+  try {
+    return JSON.parse(s);
+  } catch {
+    return null;
+  }
+};
+const read = (k, f) => parse(localStorage.getItem("evalendar." + k)) ?? f;
 const put = (k, v) => localStorage.setItem("evalendar." + k, JSON.stringify(v));
 const records = () =>
   Object.keys(localStorage)
     .filter((k) => k.startsWith("evalendar.record."))
-    .map((k) => JSON.parse(localStorage[k]))
-    .filter((r) => r.owner === owner());
+    .map((k) => parse(localStorage[k]))
+    .filter((r) => r?.owner === owner());
 const persist = (r) => put("record." + r.id, r);
+const forget = (r) => localStorage.removeItem("evalendar.record." + r.id);
+// Without "keep me signed in" the session lives in this tab only.
 const sess = () =>
-  JSON.parse(localStorage.getItem("evalendar.session") || "null");
+  parse(sessionStorage.getItem("evalendar.session")) ||
+  parse(localStorage.getItem("evalendar.session"));
 const owner = () => String(sess()?.userID || "device");
 const preferences = () => read("prefs." + owner(), {});
 const pref = (k, v) => put("prefs." + owner(), { ...preferences(), [k]: v });
@@ -71,9 +81,18 @@ function applyLook() {
   root.style.setProperty("--accent", accent);
   // Dark text on light accents so buttons stay readable.
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(accent.slice(i, i + 2), 16));
+  const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+  root.style.setProperty("--on-accent", lum > 165 ? "#111" : "white");
+  // Light accents: darken the header (white text) and accent-coloured text. "" restores the stylesheet value.
   root.style.setProperty(
-    "--on-accent",
-    0.299 * r + 0.587 * g + 0.114 * b > 165 ? "#111" : "white",
+    "--head",
+    lum > 165 ? "color-mix(in oklab, var(--accent) 40%, black)" : "",
+  );
+  root.style.setProperty(
+    "--ink",
+    lum > 110 && root.dataset.theme === "light"
+      ? "color-mix(in oklab, var(--accent) 45%, black)"
+      : "",
   );
   document.querySelector('meta[name="theme-color"]').content = accent;
   $("theme").value = theme;
@@ -165,6 +184,7 @@ function makeFields() {
 function renderEditor() {
   $("selectedTitle").textContent = fullDate(day).replace(/, \d{4}$/, "");
   $("editorMode").textContent = d.saved ? "EDIT DRAFT" : "NEW ENCOUNTER";
+  $("discard").hidden = !d.saved;
   $("time").value = d.time;
   $("fin").value = d.fin;
   $("notes").value = d.notes;
@@ -254,6 +274,9 @@ $("procSearch").oninput = () => {
       $("procResults").append(btn(r.name, () => addProcedure(r)));
   if (q && !$("procResults").children.length)
     $("procResults").textContent = "No matching procedures.";
+};
+$("procSearch").onkeydown = (e) => {
+  if (e.key === "Enter") $("procResults").querySelector("button")?.click();
 };
 function rotation() {
   const name = key(preferences().resident),
@@ -377,7 +400,10 @@ async function api(base, path, { body, token, retried } = {}) {
       return api(base, path, { body, token: token && r.session, retried: true });
     }
   }
-  if (!res.ok || !data.ok) throw Error(data.reason || "Request failed");
+  if (!res.ok || !data.ok)
+    throw Object.assign(Error(data.reason || "Request failed"), {
+      status: res.status,
+    });
   return data;
 }
 // Also kept in the remember-me cookie so a Safari storage purge doesn't lose it.
@@ -390,11 +416,18 @@ const setResident = (name) => {
       body: JSON.stringify({ name }),
     }).catch(() => {});
 };
-const keepSession = (r) =>
-  localStorage.setItem(
-    "evalendar.session",
-    JSON.stringify({ session: r.session, userID: String(r.userID) }),
-  );
+const keepSession = (
+  r,
+  remember = !sessionStorage.getItem("evalendar.session"),
+) => {
+  const value = JSON.stringify({
+    session: r.session,
+    userID: String(r.userID),
+    user: r.username || sess()?.user,
+  });
+  (remember ? sessionStorage : localStorage).removeItem("evalendar.session");
+  (remember ? localStorage : sessionStorage).setItem("evalendar.session", value);
+};
 let resuming;
 function resumeSession() {
   if (!HOSTED) return Promise.resolve(null);
@@ -499,7 +532,6 @@ function drawCalendar() {
       b = btn("", () => chooseDay(date), "day");
     if (!date.startsWith(month)) b.classList.add("outside");
     if (date === today) b.classList.add("today");
-    b.setAttribute("aria-label", fullDate(date));
     b.setAttribute("aria-pressed", date === day);
     const num = node("span", String(+date.slice(-2)));
     num.className = "num";
@@ -515,14 +547,24 @@ function drawCalendar() {
       tag.title = (mine ? "Rotation · " : "FMIS attending · ") + label;
       b.append(tag);
     }
-    const logs = entries.filter((r) => r.day === date);
-    if (logs.length) {
-      const t = node("span", logs.length + " logged");
-      t.className = "tag logtag";
-      t.textContent =
-        logs.length + " " + (logs.length === 1 ? "entry" : "entries");
+    const counts = [];
+    // Symbols, because a phone's day cell fits about six characters.
+    for (const [status, mark, word] of [
+      ["draft", "✎", "draft"],
+      ["pending", "!", "to verify in E*Value"],
+      ["sent", "✓", "submitted"],
+    ]) {
+      const n = entries.filter(
+        (r) => r.day === date && r.status === status,
+      ).length;
+      if (!n) continue;
+      const t = node("span", mark + " " + n);
+      t.className = "tag logtag" + (status === "sent" ? "" : " todo");
+      t.title = n + " " + word;
+      counts.push(t.title);
       b.append(t);
     }
+    b.setAttribute("aria-label", [fullDate(date), ...counts].join(", "));
     $("days").append(b);
   }
   $("source").textContent = source;
@@ -577,6 +619,11 @@ function renderList(id, items) {
 function chooseDay(next) {
   if (busy) return;
   const changed = next.slice(0, 7) !== month;
+  if (d.saved)
+    // Keep edits to the draft being left; an invalid one stays as last saved.
+    try {
+      saveDraft();
+    } catch {}
   month = next.slice(0, 7);
   day = next;
   if (d.saved) d = blank(day);
@@ -668,7 +715,7 @@ async function schedule(refresh = false) {
     prefs = preferences(),
     code = HOSTED ? "" : sessionStorage.getItem("amionCode") || "";
   const suffix = code ? "&lo=" + encodeURIComponent(code) : "";
-  source = "Reading coverage…";
+  source = "Loading schedule…";
   drawCalendar();
   if (HOSTED && !sess()) {
     rows = [];
@@ -742,45 +789,57 @@ async function schedule(refresh = false) {
         current.value.rows.filter((r) => r.date.startsWith(m)),
       ),
     ];
-    source = "Live Amion shifts";
-    if (!before?.length) messages.push("prior month unverified");
+    source = "Amion schedule up to date";
+    if (!before?.length) messages.push("last month's schedule didn't load");
   } else {
     source = source.replace(" · refreshing", "");
-    messages.push("live shifts unavailable");
+    messages.push("couldn't reach Amion, tap Refresh");
   }
   rotations = me.value?.rotations || [];
   blocks = [...(faculty.value || []), ...(oldFaculty.value || [])];
-  if (me.status === "rejected") messages.push("resident rotation unavailable");
+  if (me.status === "rejected") messages.push("your rotation didn't load");
   if (faculty.status === "rejected")
-    messages.push("faculty blocks unavailable");
+    messages.push("attending blocks didn't load");
   source = [source, ...messages].join(" · ");
   drawCalendar();
   suggest();
 }
 $("refresh").onclick = () => void schedule(true);
+// `field` is the input to fix; complain() moves focus there.
+const stop = (message, field) => {
+  throw Object.assign(Error(message), { field });
+};
+function complain(e) {
+  $("notice").textContent = e.message;
+  $(e.field)?.focus();
+}
 function validate(entry, full = false) {
-  if (!entry.procedures.length) throw Error("Choose at least one procedure.");
-  if (!entry.time) throw Error("Choose the procedure time.");
+  if (!entry.procedures.length)
+    stop("Choose at least one procedure.", "procSearch");
+  if (!entry.time) stop("Choose the procedure time.", "time");
   if (!full) return;
   const now = centralNow();
   if (entry.day + "T" + entry.time > now.day + "T" + now.time)
-    throw Error("This encounter is in the future. Check the date and time.");
+    stop("This encounter is in the future. Check the date and time.", "time");
   if (!lookup("activities", entry.activityID))
-    throw Error("Choose the E*Value rotation / activity.");
+    stop("Choose the E*Value rotation / activity.", "activity");
   for (const [id, [label, group]] of Object.entries(defs)) {
     if (!lookup(group, entry[id])) {
       $("context").open = true;
-      throw Error("Choose " + label.toLowerCase() + " in encounter details.");
+      stop("Choose " + label.toLowerCase() + " in encounter details.", id);
     }
   }
   if (entry.supervisorID === "" || !entry.faculty)
-    throw Error("Choose the supervising physician from the E*Value directory.");
+    stop(
+      "Choose the supervising physician from the E*Value directory.",
+      "faculty",
+    );
   if (
     entry.procedures.some(
       (p) => !lookup("procedures", p.id) || !lookup("procedureRoles", p.role),
     )
   )
-    throw Error("Choose a current procedure and role.");
+    stop("Choose a current procedure and role.", "procSearch");
 }
 function savedRecord() {
   return read("record." + d.id, null);
@@ -827,9 +886,20 @@ $("draft").onclick = async () => {
       );
     });
   } catch (e) {
-    $("notice").textContent = e.message;
+    complain(e);
   }
 };
+$("discard").onclick = () => {
+  if (!confirm("Delete this draft from this device?")) return;
+  forget(d);
+  nextCase("Draft deleted.");
+};
+// A submitted entry no longer needs its tag or notes here: E*Value holds them.
+function sent(entry) {
+  entry.status = "sent";
+  entry.fin = entry.notes = "";
+  return entry;
+}
 function showReview(r, readonly = false) {
   reviewData = structuredClone(r);
   const root = $("reviewBody");
@@ -864,21 +934,36 @@ function showReview(r, readonly = false) {
   if (r.fin) line("Encounter tag / FIN", r.fin);
   if (r.notes) line("Notes", r.notes);
   root.append(dl);
-  if (!readonly) {
-    const label = node("label", ""),
-      check = document.createElement("input");
-    check.type = "checkbox";
-    check.id = "confirmRecipient";
-    label.className = "recipient";
-    label.append(
-      check,
-      document.createTextNode("I confirm " + r.faculty + " as the supervisor."),
-    );
-    check.onchange = () => ($("send").disabled = !check.checked);
-    root.append(label);
+  if (readonly) {
+    // Settle an entry whose outcome was unknown, or clear it off this device.
+    const settle = (label, change) =>
+      btn(label, () => {
+        const saved = read("record." + r.id, r);
+        change(saved);
+        $("confirm").close();
+        drawCalendar();
+        if (saved.status === "draft") openRecord(saved);
+      });
+    const row = node("div", "");
+    row.className = "settle";
+    if (r.status === "pending")
+      row.append(
+        settle("It is in E*Value", (s) => persist(sent(s))),
+        settle("Not there, edit and resend", (s) => {
+          s.status = "draft";
+          s.revision = crypto.randomUUID();
+          persist(s);
+        }),
+      );
+    row.append(settle("Remove from this device", forget));
+    root.append(row);
   }
   $("send").hidden = readonly;
-  $("send").disabled = true;
+  $("send").disabled = false;
+  $("send").textContent =
+    r.supervisorID === "0"
+      ? "Submit to E*Value"
+      : "Submit and email " + r.faculty;
   $("back").textContent = readonly ? "Close" : "Back to edit";
   $("sendMsg").textContent = "";
   $("confirm").showModal();
@@ -888,25 +973,20 @@ $("review").onclick = () => {
   try {
     validate(d);
     if (!sess()) {
-      openSetup("Sign in to match the supervisor and review this case.");
+      askSignIn("Sign in to match the supervisor and review this case.");
       return;
     }
     validate(d, true);
     checkWritable();
     showReview(d);
   } catch (e) {
-    $("notice").textContent = e.message;
+    complain(e);
   }
 };
 $("send").onclick = async () => {
-  if (
-    busy ||
-    !reviewData ||
-    $("send").hidden ||
-    !$("confirmRecipient")?.checked
-  )
-    return;
+  if (busy || !reviewData || $("send").hidden) return;
   busy = true;
+  $("sendMsg").textContent = "Submitting…";
   $("send").disabled = true;
   $("back").disabled = true;
   $("confirm").querySelector(".close").disabled = true;
@@ -925,12 +1005,15 @@ $("send").onclick = async () => {
       try {
         await api(EV, "/save", { body, token: sess().session });
       } catch (err) {
-        if (err.message === "SESSION_EXPIRED") {
+        // A 4xx is a definite "no": nothing was recorded, so it stays an editable draft.
+        if (err.status >= 400 && err.status < 500) {
           entry.status = "draft";
           persist(entry);
           d = structuredClone(entry);
           throw Error(
-            "Session expired before submission. Sign in again to continue.",
+            err.message === "SESSION_EXPIRED"
+              ? "Session expired before submission. Sign in again to continue."
+              : "Not submitted: " + err.message + ". Fix it and try again.",
           );
         }
         $("confirm").close();
@@ -939,8 +1022,7 @@ $("send").onclick = async () => {
         );
         return;
       }
-      entry.status = "sent";
-      persist(entry);
+      persist(sent(entry));
       $("confirm").close();
       nextCase("Submitted to E*Value.");
     });
@@ -948,6 +1030,7 @@ $("send").onclick = async () => {
     $("sendMsg").textContent = e.message;
   } finally {
     busy = false;
+    $("send").disabled = false;
     $("back").disabled = false;
     $("confirm").querySelector(".close").disabled = false;
     drawCalendar();
@@ -991,38 +1074,57 @@ function openSetup(msg = "") {
   $("nightLabel").value = preferences().nightLabel || "";
   if (!HOSTED) $("amionCode").value = sessionStorage.getItem("amionCode") || "";
   $("accountMsg").textContent = msg;
-  $("signout").hidden = !sess();
-  $("loginForm").hidden = !!sess();
+  showAccount();
   $("setup").showModal();
 }
+function showAccount() {
+  $("who").hidden = $("signout").hidden = !sess();
+  $("who").textContent =
+    "Signed in as " + (sess()?.user || "your E*Value account") + ".";
+  $("loginForm").hidden = !!sess();
+}
+// The first-run sign-in, reused whenever an action needs an account.
+function askSignIn(msg) {
+  $("splashLogin").hidden = false;
+  $("splashNameForm").hidden = true;
+  $("splashSkip").hidden = false;
+  $("splashMsg").textContent = msg;
+  $("splash").showModal();
+}
 $("account").onclick = () => openSetup();
-$("scheduleForm").onsubmit = (e) => {
-  e.preventDefault();
-  setResident($("resident").value);
+// Schedule settings save as they change, like the appearance settings below them.
+function applySchedule() {
   const label = $("nightLabel").value.trim();
   if (["ob1n", "ob1d", "nc"].includes(key(label))) {
     $("accountMsg").textContent =
       "Choose a faculty assignment. This label identifies a resident shift.";
     return;
   }
+  if ($("resident").value !== (preferences().resident || ""))
+    setResident($("resident").value);
   pref("nightLabel", label);
   greet();
   if (!HOSTED) sessionStorage.setItem("amionCode", $("amionCode").value.trim());
-  $("setup").close();
+  $("accountMsg").textContent = "Saved.";
   void schedule(true);
-};
-async function signIn(username, password) {
-  await adopt(
-    await api(EV, "/login", {
-      body: {
-        username: username.trim(),
-        password,
-      },
-      retried: true,
-    }),
-  );
 }
-async function adopt(result) {
+$("scheduleForm").onchange = applySchedule;
+$("scheduleForm").onsubmit = (e) => e.preventDefault();
+async function signIn(username, password, remember) {
+  username = username.trim();
+  const result = await api(EV, "/login", {
+    body: { username, password, remember },
+    retried: true,
+  }).catch((e) => {
+    throw Error(
+      e.message === "INVALID_CREDENTIALS"
+        ? "Check your username and password."
+        : e.message,
+    );
+  });
+  await adopt({ username, ...result }, remember);
+}
+async function adopt(result, remember) {
   const data = await api(EV, "/lookups", { token: result.session });
   if (
     ![
@@ -1048,7 +1150,7 @@ async function adopt(result) {
     }
     put("prefs." + id, { ...preferences(), ...read("prefs." + id, {}) });
   }
-  keepSession(result);
+  keepSession(result, remember);
   if (result.name && !preferences().resident) pref("resident", result.name);
   catalog = data;
   localStorage.setItem("evalendar.catalog", JSON.stringify(data));
@@ -1064,12 +1166,11 @@ $("loginForm").onsubmit = async (e) => {
   $("login").disabled = true;
   $("accountMsg").textContent = "Connecting to E*Value…";
   try {
-    await signIn($("username").value, $("password").value);
+    await signIn($("username").value, $("password").value, $("keep").checked);
     if (!HOSTED || preferences().resident) $("setup").close();
     else {
-      $("accountMsg").textContent =
-        "Signed in. Pick your name above, then press Use my schedule.";
-      $("signout").hidden = false;
+      $("accountMsg").textContent = "Signed in. Pick your name above.";
+      showAccount();
       void loadNames();
     }
   } catch (e) {
@@ -1084,7 +1185,11 @@ $("splashLogin").onsubmit = async (e) => {
   $("splashGo").disabled = true;
   $("splashMsg").textContent = "Connecting to E*Value…";
   try {
-    await signIn($("splashUser").value, $("splashPass").value);
+    await signIn(
+      $("splashUser").value,
+      $("splashPass").value,
+      $("splashKeep").checked,
+    );
     $("splashMsg").textContent = "";
     if (preferences().resident) $("splash").close();
     else {
@@ -1131,6 +1236,15 @@ async function greet() {
   $("greeting").replaceChildren(hello, " " + nicety(w));
 }
 $("signout").onclick = async () => {
+  if (
+    confirm(
+      "Also remove your saved entries from this device?\n\nOK: remove them (shared computer).\nCancel: keep them (your own device).",
+    )
+  ) {
+    records().forEach(forget);
+    localStorage.removeItem("evalendar.prefs." + owner());
+  }
+  sessionStorage.removeItem("evalendar.session");
   localStorage.removeItem("evalendar.session");
   localStorage.removeItem("evalendar.catalog");
   sessionStorage.removeItem("amionCode");

@@ -14,7 +14,9 @@ from zoneinfo import ZoneInfo
 ROOT = Path(__file__).resolve().parent
 CACHE = Path(os.getenv("EVALENDAR_SHIFTS", ROOT.parent / "ihi_sjmc_accuity" / "amion_shifts.json"))
 ASSETS = {"index.html": "text/html", "style.css": "text/css", "app.js": "text/javascript",
-          "model.js": "text/javascript", "catalog.json": "application/json"}
+          "model.js": "text/javascript", "catalog.json": "application/json",
+          "manifest.webmanifest": "application/manifest+json",
+          "icon-192.png": "image/png", "icon-512.png": "image/png"}
 
 
 def cached_month(month):
@@ -36,6 +38,10 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
     def do_GET(self):
+        # Only answer to our own address, so another site cannot reach this server by DNS rebinding.
+        if self.headers.get("Host", "").rsplit(":", 1)[0] not in ("localhost", "127.0.0.1"):
+            self.send_error(403)
+            return
         url = urlsplit(self.path)
         name = url.path.lstrip("/") or "index.html"
         if name == "schedule":
@@ -55,7 +61,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_error(404)
             return
         self.send_response(200)
-        self.send_header("Content-Type", mime + "; charset=utf-8")
+        self.send_header("Content-Type", mime + ("" if mime.startswith("image/") else "; charset=utf-8"))
         self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()

@@ -6,6 +6,9 @@
     <meta name="theme-color" content="#113f39" />
     <title>Evalendar · Procedure log</title>
     <link rel="stylesheet" href="style.css" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" href="icon-192.png" />
+    <link rel="apple-touch-icon" href="icon-192.png" />
   </head>
   <body>
     <header>
@@ -40,10 +43,10 @@
             <span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span
             ><span>Thu</span><span>Fri</span><span>Sat</span>
           </div>
-          <div id="days" aria-label="Choose encounter date"></div>
+          <div id="days" role="group" aria-label="Choose encounter date"></div>
           <footer>
-            <span id="source">Reading coverage…</span
-            ><button id="refresh">Refresh Amion</button>
+            <span id="source">Loading schedule…</span
+            ><button id="refresh">Refresh</button>
           </footer>
           <div class="dayhead">
             <h3 id="dayHeading">Day’s entries</h3>
@@ -109,11 +112,17 @@
             ><button id="review" class="primary">Review for E*Value</button>
           </div>
           <p class="msg" role="status" id="notice"></p>
+          <button id="discard" class="quiet" hidden>Delete draft</button>
         </section>
       </div>
       <section id="entries" class="panel" hidden>
         <p class="eyebrow">ON THIS DEVICE</p>
         <h2>My entries</h2>
+        <p class="empty">
+          Entries are kept in this browser only. On iPhone, add Evalendar to
+          your Home Screen (Share, then Add to Home Screen) so Safari does not
+          clear them after a week away.
+        </p>
         <div id="allEntries"></div>
       </section>
     </main>
@@ -130,9 +139,10 @@
           >Amion program code <small>For faculty block coverage</small
           ><input id="amionCode" type="password" autocomplete="off" /></label
         ><label
-          >OB night faculty assignment <small>Optional Amion label</small
-          ><input id="nightLabel" placeholder="OB Night Cover" /></label
-        ><button>Use my schedule</button>
+          >Night OB attending's Amion label
+          <small>Only if night deliveries show no physician</small
+          ><input id="nightLabel" placeholder="OB HOSP" /></label
+        >
       </form>
       <form id="loginForm">
         <h3>E*Value account</h3>
@@ -140,6 +150,9 @@
           >Username<input
             id="username"
             autocomplete="username"
+            autocapitalize="none"
+            autocorrect="off"
+            spellcheck="false"
             required /></label
         ><label
           >Password<input
@@ -147,8 +160,12 @@
             type="password"
             autocomplete="current-password"
             required /></label
+        ><label class="check"
+          ><input id="keep" type="checkbox" checked />Keep me signed in on this
+          device <small>Untick on a shared computer</small></label
         ><button class="primary" id="login">Sign in</button>
       </form>
+      <p id="who" class="empty" hidden></p>
       <button id="signout" hidden>Sign out</button>
       <p id="accountMsg" role="status"></p>
       <form id="lookForm">
@@ -177,6 +194,9 @@
           >E*Value username<input
             id="splashUser"
             autocomplete="username"
+            autocapitalize="none"
+            autocorrect="off"
+            spellcheck="false"
             required /></label
         ><label
           >Password<input
@@ -184,6 +204,9 @@
             type="password"
             autocomplete="current-password"
             required /></label
+        ><label class="check"
+          ><input id="splashKeep" type="checkbox" checked />Keep me signed in on this
+          device <small>Untick on a shared computer</small></label
         ><button class="primary" id="splashGo">Sign in</button>
       </form>
       <form id="splashNameForm" hidden>

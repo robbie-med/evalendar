@@ -18,6 +18,7 @@
   --subtle: color-mix(in oklab, var(--accent) 4%, var(--surface));
   --border: color-mix(in oklab, var(--accent) 22%, var(--surface));
   --head: color-mix(in oklab, var(--accent) 78%, black);
+  --todo: #8a5300;
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
@@ -31,6 +32,7 @@
   --subtle: color-mix(in oklab, var(--accent) 7%, var(--surface));
   --border: color-mix(in oklab, var(--accent) 30%, var(--surface));
   --head: color-mix(in oklab, var(--accent) 55%, black);
+  --todo: #f0b860;
 }
 * {
   box-sizing: border-box;
@@ -164,6 +166,7 @@ button:disabled {
 button:focus-visible,
 input:focus-visible,
 select:focus-visible,
+textarea:focus-visible,
 summary:focus-visible {
   outline: 3px solid color-mix(in oklab, var(--ink) 70%, transparent);
   outline-offset: 2px;
@@ -257,6 +260,9 @@ dialog {
   color: var(--ink);
   font-weight: bold;
 }
+.logtag.todo {
+  color: var(--todo);
+}
 footer,
 .dayhead,
 #dayEntries {
@@ -341,7 +347,8 @@ details {
   color: var(--on-accent);
 }
 .primary:hover {
-  background: var(--head);
+  background: var(--accent);
+  filter: brightness(0.9);
 }
 .picked {
   align-items: center;
@@ -443,6 +450,10 @@ dd {
   #workspace {
     grid-template-columns: 1fr;
   }
+  /* Phones open on the form: logging today's case should not need a scroll. */
+  .editor {
+    order: -1;
+  }
   .brand-sub {
     display: none;
   }
@@ -497,18 +508,35 @@ dd {
   }
 }
 
-.recipient {
+.check {
   display: flex;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: 0 10px;
   align-items: center;
-  background: var(--soft);
-  padding: 10px;
-  border-radius: 7px;
+  font-weight: 400;
 }
-.recipient input {
+.check input {
   width: 20px;
   min-height: 20px;
   flex: none;
+}
+.settle {
+  display: grid;
+  gap: 6px;
+}
+.quiet {
+  display: block;
+  margin: 12px auto 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-weight: 400;
+}
+#who {
+  margin-top: 16px;
+}
+#signout {
+  margin-top: 8px;
 }
 
 header {

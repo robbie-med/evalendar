@@ -6,6 +6,7 @@ import { onRequest } from "./functions/api/[[path]].js";
 test("hosted API requires an E*Value sign-in and proxies the program's Amion data", async (t) => {
   const env = {
     AMION_PROGRAM_KEY: "fixture-program",
+    DH_SERVICE_KEY: "fixture-service-key",
     SESSION_KEY: randomBytes(32).toString("base64"),
   };
   const calls = [];
@@ -16,8 +17,10 @@ test("hosted API requires an E*Value sign-in and proxies the program's Amion dat
       return options.body.includes("wrong")
         ? Response.json({ ok: false }, { status: 401 })
         : Response.json({ ok: true, session: "fixture-session", userID: "1" });
-    if (u.pathname.startsWith("/amion"))
+    if (u.pathname.startsWith("/amion")) {
       assert.equal(u.searchParams.get("lo"), env.AMION_PROGRAM_KEY);
+      assert.equal(options.headers["X-Service-Key"], env.DH_SERVICE_KEY);
+    }
     if (u.pathname === "/amion")
       return Response.json({
         ok: true,
@@ -113,7 +116,7 @@ test("remember-me cookie restores sign-in and name, and logout clears it", async
   assert.match(setCookie, /HttpOnly/);
   assert.match(setCookie, /Secure/);
   assert.match(setCookie, /SameSite=Strict/);
-  assert.match(setCookie, /Max-Age=34560000/);
+  assert.match(setCookie, /Max-Age=7776000/);
   assert.ok(!setCookie.includes("right"), "password must not be readable in the cookie");
   let cookie = cookieOf(login);
   // The remember token is not a session token.
@@ -139,4 +142,49 @@ test("remember-me cookie restores sign-in and name, and logout clears it", async
   const bad = await call("ev/login", { body: { username: "r", password: "wrong" } });
   assert.equal(bad.status, 401);
   assert.match(bad.headers.get("Set-Cookie"), /Max-Age=0/);
+});
+
+test("shared computers, sign-in throttling, and HTTPS", async (t) => {
+  const env = {
+    AMION_PROGRAM_KEY: "fixture-program",
+    SESSION_KEY: randomBytes(32).toString("base64"),
+    ASSETS: { fetch: async () => new Response("<title>Evalendar</title>") },
+  };
+  let upstream = 0;
+  t.mock.method(globalThis, "fetch", async () => {
+    upstream++;
+    return Response.json({ ok: true, session: "upstream", userID: "7" });
+  });
+  const { default: worker } = await import("./worker.js");
+  const login = (body, e = env) =>
+    worker.fetch(
+      new Request("https://example.test/api/ev/login", {
+        method: "POST",
+        headers: { "CF-Connecting-IP": "203.0.113.9" },
+        body: JSON.stringify({ username: "r", password: "right", ...body }),
+      }),
+      e,
+    );
+  // Unticking "keep me signed in" leaves no login behind.
+  const shared = await login({ remember: false });
+  assert.equal(shared.status, 200);
+  assert.match(shared.headers.get("Set-Cookie"), /ev_remember=; .*Max-Age=0/);
+  assert.equal((await shared.json()).username, "r");
+  // A throttled address never reaches E*Value.
+  const keys = [];
+  const limited = await login(
+    {},
+    { ...env, LOGIN_LIMIT: { limit: async ({ key }) => (keys.push(key), { success: false }) } },
+  );
+  assert.equal(limited.status, 429);
+  assert.deepEqual(keys, ["203.0.113.9"]);
+  assert.equal(upstream, 1);
+  // Plain HTTP is redirected before anything is read; every response carries the security headers.
+  const plain = await worker.fetch(new Request("http://example.test/api/ev/login", { method: "POST" }), env);
+  assert.equal(plain.status, 301);
+  assert.equal(plain.headers.get("Location"), "https://example.test/api/ev/login");
+  for (const res of [shared, await worker.fetch(new Request("https://example.test/"), env)]) {
+    assert.match(res.headers.get("Strict-Transport-Security"), /max-age=31536000/);
+    assert.match(res.headers.get("Content-Security-Policy"), /default-src 'self'/);
+  }
 });

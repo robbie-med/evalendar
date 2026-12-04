@@ -84,11 +84,10 @@ class CalendarFlow(unittest.TestCase):
             expect(page.locator("#faculty")).to_have_value("Night, Test")
             page.locator("#review").click()
             expect(page.locator("#reviewBody")).to_contain_text("Submitting immediately emails Night, Test")
-            expect(page.locator("#send")).to_be_disabled()
+            expect(page.locator("#send")).to_have_text("Submit and email Night, Test")
             page.locator("#back").click()
             self.assertEqual(submitted, [])
             page.locator("#review").click()
-            page.locator("#confirmRecipient").check()
             page.locator("#send").click()
             expect(page.locator("#dayEntries")).to_contain_text(
                 "Verify in E*Value" if lose_response else "Submitted"

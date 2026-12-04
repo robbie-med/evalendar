@@ -21,7 +21,7 @@ const json = (data, status = 200, cookie) =>
 // "Remember me": the E*Value login, AES-GCM encrypted with SESSION_KEY, in an
 // HttpOnly cookie the server sets. Safari's 7-day purge of script-written
 // storage does not touch it, and page scripts cannot read it.
-const REMEMBER_DAYS = 400;
+const REMEMBER_DAYS = 90;
 const rememberCookie = (token) =>
   `ev_remember=${token ? encodeURIComponent(token) : ""}; Path=/api/ev; Max-Age=${token ? REMEMBER_DAYS * 86400 : 0}; HttpOnly; Secure; SameSite=Strict`;
 const readRemember = (request) =>
@@ -53,20 +53,22 @@ async function sessionKey(secret) {
     ["encrypt", "decrypt"],
   );
 }
-async function issue(secret, session) {
+// `kind` is authenticated with the token, so a session token cannot be replayed
+// as a remember token or the reverse.
+async function issue(secret, kind, session) {
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const cipher = await crypto.subtle.encrypt(
-    { name: "AES-GCM", iv },
+    { name: "AES-GCM", iv, additionalData: utf8.encode(kind) },
     await sessionKey(secret),
     utf8.encode(JSON.stringify(session)),
   );
   return b64(iv) + "." + b64(cipher);
 }
-async function unpack(secret, token) {
+async function unpack(secret, kind, token) {
   try {
     const [iv, cipher] = token.split(".");
     const data = await crypto.subtle.decrypt(
-      { name: "AES-GCM", iv: bytes(iv) },
+      { name: "AES-GCM", iv: bytes(iv), additionalData: utf8.encode(kind) },
       await sessionKey(secret),
       bytes(cipher),
     );
@@ -140,7 +142,7 @@ export async function onRequest({ request, env }) {
   )
     return fail("Origin denied.", 403);
   try {
-    const signIn = async (username, password, name) => {
+    const signIn = async (username, password, name, remember = true) => {
       const r = await upstream(EV + "/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -148,58 +150,72 @@ export async function onRequest({ request, env }) {
       });
       const data = await r.json();
       if (!r.ok || !data.ok || !data.session || !data.userID)
-        return json({ ok: false, reason: "Sign-in failed." }, 401, rememberCookie());
-      const remember = await issue(env.SESSION_KEY, {
-        u: username.trim(),
-        p: password,
-        n: name,
-        exp: Date.now() + REMEMBER_DAYS * 86400000,
-      });
+        return json(
+          { ok: false, reason: "Check your username and password." },
+          401,
+          rememberCookie(),
+        );
+      // Without "keep me signed in" (a shared computer) no login is left behind.
+      const cookie =
+        remember &&
+        (await issue(env.SESSION_KEY, "remember", {
+          u: username.trim(),
+          p: password,
+          n: name,
+          exp: Date.now() + REMEMBER_DAYS * 86400000,
+        }));
       return json(
         {
           ok: true,
           userID: data.userID,
+          username: username.trim(),
           name,
-          session: await issue(env.SESSION_KEY, {
+          session: await issue(env.SESSION_KEY, "session", {
             ev: data.session,
             exp: Date.now() + 8 * 3600000,
           }),
         },
         200,
-        rememberCookie(remember),
+        rememberCookie(cookie),
       );
     };
     if (path === "/api/ev/login" && method === "POST") {
-      const { username, password } = await request.json();
+      const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+      if (env.LOGIN_LIMIT && !(await env.LOGIN_LIMIT.limit({ key: ip })).success)
+        return fail("Too many sign-in attempts. Wait a minute and try again.", 429);
+      const { username, password, remember } = await request.json();
       if (
         typeof username !== "string" ||
         typeof password !== "string" ||
         !password
       )
-        return fail("Sign-in failed.", 401);
-      return signIn(username, password);
+        return fail("Check your username and password.", 401);
+      return signIn(username, password, undefined, remember !== false);
     }
     if (path === "/api/ev/resume" && method === "POST") {
-      const saved = await unpack(env.SESSION_KEY, readRemember(request));
+      const saved = await unpack(env.SESSION_KEY, "remember", readRemember(request));
       if (!saved?.u || !saved?.p)
         return json({ ok: false, reason: "SIGNED_OUT" }, 401, rememberCookie());
       return signIn(saved.u, saved.p, saved.n);
     }
     if (path === "/api/ev/name" && method === "POST") {
-      const saved = await unpack(env.SESSION_KEY, readRemember(request));
+      const saved = await unpack(env.SESSION_KEY, "remember", readRemember(request));
       const { name } = await request.json();
       if (!saved?.u || typeof name !== "string" || name.length > 100)
         return fail("SIGNED_OUT", 401);
       return json(
         { ok: true },
         200,
-        rememberCookie(await issue(env.SESSION_KEY, { ...saved, n: name })),
+        rememberCookie(
+          await issue(env.SESSION_KEY, "remember", { ...saved, n: name }),
+        ),
       );
     }
     if (path === "/api/ev/logout" && method === "POST")
       return json({ ok: true }, 200, rememberCookie());
     const s = await unpack(
       env.SESSION_KEY,
+      "session",
       request.headers.get("X-Session") || "",
     );
     if (!s?.ev) return fail("SESSION_EXPIRED", 401);
@@ -243,7 +259,10 @@ export async function onRequest({ request, env }) {
         return fail("Choose your Amion name.", 400);
       query.set("name", name);
     }
-    const res = await upstream(DH + path.slice(7) + "?" + query);
+    // The duty-hours proxy only serves the schedule to signed-in users or this key.
+    const res = await upstream(DH + path.slice(7) + "?" + query, {
+      headers: env.DH_SERVICE_KEY ? { "X-Service-Key": env.DH_SERVICE_KEY } : {},
+    });
     if (!res.ok) throw Error();
     const data = await res.json();
     if (!data.ok) throw Error();
